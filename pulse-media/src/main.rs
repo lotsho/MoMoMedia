@@ -17,6 +17,9 @@ use tiny_http::{Header, Method, Response, Server, StatusCode};
 use walkdir::WalkDir;
 use wry::WebViewBuilder;
 
+#[cfg(test)]
+mod tests;
+
 const INDEX_HTML: &[u8] = include_bytes!("../ui/index.html");
 const STYLES_CSS: &[u8] = include_bytes!("../ui/styles.css");
 const APP_JS: &[u8] = include_bytes!("../ui/app.js");
@@ -240,7 +243,7 @@ fn handle_request(
         }
         "/api/media" => {
             let stream = LibraryStream {
-                items: scan_pc_media(),
+                items: scan_pc_media(pc_media_roots()),
                 line: std::io::Cursor::new(Vec::new()),
             };
             let mut response = Response::new(StatusCode(200), vec![], stream, None, None);
@@ -472,9 +475,9 @@ impl<I: Iterator<Item = MediaItem>> Read for LibraryStream<I> {
     }
 }
 
-fn scan_pc_media() -> impl Iterator<Item = MediaItem> {
+fn scan_pc_media(roots: Vec<(&'static str, PathBuf)>) -> impl Iterator<Item = MediaItem> {
     let mut seen = HashSet::new();
-    pc_media_roots().into_iter()
+    roots.into_iter()
         .flat_map(|(label, root)| {
             WalkDir::new(root)
                 .follow_links(false)
