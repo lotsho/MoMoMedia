@@ -106,6 +106,7 @@
     shuffle: false,
     repeat: "off",
     hls: null,
+    hlsFailed: false,
     activeQualityIndex: -1,
     vizMode: "bars",
     importTab: "youtube",
@@ -283,7 +284,7 @@
       media.removeEventListener("loadedmetadata", onMeta);
       if (savedTime > 0 && savedTime < media.duration) media.currentTime = savedTime;
       media.playbackRate = savedRate;
-      if (wasPlaying) media.play().catch(() => {});
+      if (wasPlaying) playMedia();
     };
     media.addEventListener("loadedmetadata", onMeta);
     qualityBtnLabel.textContent = chosen.label;
@@ -333,6 +334,7 @@
     const track = state.playlist[index];
 
     destroyHls();
+    state.hlsFailed = false;
     qualityMenu.hidden = true;
     speedMenu.hidden = true;
     updateCoverUI(track);
@@ -369,13 +371,22 @@
       const hls = new window.Hls({ enableWorker: true });
       state.hls = hls;
       state.activeQualityIndex = -1;
+      hls.on(window.Hls.Events.ERROR, (_, data) => {
+        if (state.hls !== hls || !data.fatal) return;
+        state.hlsFailed = true;
+        destroyHls();
+        updatePlayUI();
+        showToast(data.type === window.Hls.ErrorTypes.NETWORK_ERROR
+          ? "Stream unavailable. Check your connection and press Play to retry."
+          : "Unable to decode this stream. Press Play to retry.");
+      });
       hls.loadSource(track.src);
       hls.attachMedia(media);
       hls.on(window.Hls.Events.MANIFEST_PARSED, () => {
         qualityBtnLabel.textContent = "Auto";
         qualityBadge.textContent = "HLS Auto";
         setupHlsQualityMenu();
-        if (autoPlay) media.play().catch(() => {});
+        if (autoPlay) playMedia();
       });
       hls.on(window.Hls.Events.LEVEL_SWITCHED, (_, data) => {
         const lvl = hls.levels[data.level];
@@ -390,7 +401,7 @@
       qualityBtnLabel.textContent = track.sources[0].label;
       qualityBadge.textContent = track.sources[0].label;
       setupMultiQualityMenu(track);
-      if (autoPlay) media.play().catch(() => {});
+      if (autoPlay) playMedia();
     } else {
       state.activeQualityIndex = 0;
       media.src = track.src;
@@ -399,7 +410,7 @@
         qualityBadge.textContent = "Original";
         renderQualityMenu([{ value: 0, label: "Original", meta: "Source" }], 0, () => {});
       }
-      if (autoPlay) media.play().catch(() => {});
+      if (autoPlay) playMedia();
     }
 
     startVisualizer();
@@ -414,6 +425,21 @@
     stagePlayBtn.textContent = playing ? "⏸ Pause" : "▶ Continue";
   }
 
+  async function playMedia() {
+    const track = getCurrentTrack();
+    try {
+      await media.play();
+    } catch (err) {
+      // A new source or Pause can cancel a pending play request.
+      if (err.name === "AbortError" || track !== getCurrentTrack() || state.hlsFailed) return;
+      if (media.error) return; // The media error event reports the specific cause.
+      updatePlayUI();
+      showToast(err.name === "NotAllowedError"
+        ? "Playback was blocked. Press Play to start."
+        : "Could not start playback. Check the file or stream URL.");
+    }
+  }
+
   function togglePlay() {
     const track = getCurrentTrack();
     if (!track) return;
@@ -422,7 +448,8 @@
       return;
     }
     initVisualizer();
-    if (media.paused || media.ended) media.play().catch(() => {});
+    if (state.hlsFailed || media.error) loadTrack(state.currentIndex, true);
+    else if (media.paused || media.ended) playMedia();
     else media.pause();
   }
 
@@ -430,7 +457,7 @@
     if (!state.playlist.length) return;
     if (fromEnded && state.repeat === "one") {
       media.currentTime = 0;
-      media.play().catch(() => {});
+      playMedia();
       return;
     }
     let nextIdx;
@@ -663,6 +690,16 @@
   stagePrevBtn.addEventListener("click", playPrev);
   stageNextBtn.addEventListener("click", () => playNext(false));
   media.addEventListener("click", togglePlay);
+  media.addEventListener("error", () => {
+    if (!media.error || state.hlsFailed || getCurrentTrack()?.streamType === "youtube") return;
+    const messages = {
+      2: "Connection lost. Press Play to retry.",
+      3: "Cannot decode this track. Check the file or codec.",
+      4: "File unavailable or format unsupported. Check the source.",
+    };
+    updatePlayUI();
+    if (media.error.code !== 1) showToast(messages[media.error.code] || "Playback failed");
+  });
   media.addEventListener("play", () => { initVisualizer(); updatePlayUI(); renderPlaylist(); });
   media.addEventListener("pause", () => { updatePlayUI(); renderPlaylist(); });
   media.addEventListener("ended", () => { updatePlayUI(); playNext(true); });
