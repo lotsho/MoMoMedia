@@ -861,17 +861,22 @@
     });
   });
 
-  document.getElementById("openYtSearchBtn").addEventListener("click", () => {
-    const q = encodeURIComponent(document.getElementById("ytSearchQuery").value.trim() || "chill vibes music");
-    const url = `https://www.youtube.com/results?search_query=${q}`;
-    fetch(`/api/open-url?url=${encodeURIComponent(url)}`).catch(() => window.open(url, "_blank"));
-  });
+  async function openSearch(provider, fallback) {
+    const q = document.getElementById("ytSearchQuery").value.trim() || fallback;
+    const params = new URLSearchParams({ provider, q });
+    try {
+      const response = await fetch(`/api/search?${params}`, { method: "POST" });
+      if (response.ok) return;
+    } catch {}
+    showToast("Could not open the search in your browser");
+  }
 
-  document.getElementById("openGoogleSearchBtn").addEventListener("click", () => {
-    const q = encodeURIComponent(document.getElementById("ytSearchQuery").value.trim() || "mp3 song download");
-    const url = `https://www.google.com/search?q=${q}`;
-    fetch(`/api/open-url?url=${encodeURIComponent(url)}`).catch(() => window.open(url, "_blank"));
-  });
+  document.getElementById("openYtSearchBtn").addEventListener("click", () =>
+    openSearch("youtube", "chill vibes music")
+  );
+  document.getElementById("openGoogleSearchBtn").addEventListener("click", () =>
+    openSearch("google", "mp3 song download")
+  );
 
   importForm.addEventListener("submit", async (e) => {
     e.preventDefault();

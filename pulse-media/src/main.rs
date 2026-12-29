@@ -55,7 +55,7 @@ fn main() {
     thread::spawn(move || {
         for request in server.incoming_requests() {
             let picked_ref = Arc::clone(&server_picked);
-            thread::spawn(move || handle_request(request, &picked_ref));
+            thread::spawn(move || handle_request(request, &picked_ref, port));
         }
     });
 
@@ -111,14 +111,84 @@ fn enable_dark_titlebar(window: &tao::window::Window) {
     }
 }
 
-fn handle_request(request: tiny_http::Request, picked_paths: &Arc<Mutex<HashSet<PathBuf>>>) {
+fn search_url(query: &str) -> Option<String> {
+    let base = match query_param(query, "provider")?.as_str() {
+        "youtube" => "https://www.youtube.com/results?search_query=",
+        "google" => "https://www.google.com/search?q=",
+        _ => return None,
+    };
+    let term = percent_decode(&query_param(query, "q")?);
+    let term = term.trim();
+    if term.is_empty() || term.chars().any(char::is_control) {
+        return None;
+    }
+    Some(format!("{base}{}", percent_encode(term)))
+}
+
+#[cfg(windows)]
+fn open_search(url: &str) -> bool {
+    use std::ptr::{null, null_mut};
+    use windows_sys::Win32::System::Com::{
+        COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoInitializeEx, CoUninitialize,
+    };
+    use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+
+    let target: Vec<u16> = url.encode_utf16().chain(std::iter::once(0)).collect();
+    // This request runs on its own thread. Balance each successful COM initialization.
+    // The URL is a NUL-terminated document name, with no command-line arguments.
+    unsafe {
+        let flags = (COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE) as u32;
+        if CoInitializeEx(null(), flags) < 0 {
+            return false;
+        }
+        let result = ShellExecuteW(
+            null_mut(),
+            windows_sys::w!("open"),
+            target.as_ptr(),
+            null(),
+            null(),
+            SW_SHOWNORMAL,
+        );
+        CoUninitialize();
+        result as isize > 32
+    }
+}
+
+fn handle_request(
+    request: tiny_http::Request,
+    picked_paths: &Arc<Mutex<HashSet<PathBuf>>>,
+    port: u16,
+) {
+    let raw_url = request.url().to_string();
+    let (path_only, query) = raw_url.split_once('?').unwrap_or((&raw_url, ""));
+
+    if path_only == "/api/search" {
+        let origin = format!("http://127.0.0.1:{port}");
+        let same_origin = request
+            .headers()
+            .iter()
+            .any(|header| header.field.equiv("Origin") && header.value.as_str() == origin);
+        let status = if request.method() != &Method::Post {
+            405
+        } else if !same_origin {
+            403
+        } else if let Some(url) = search_url(query) {
+            if open_search(&url) {
+                204
+            } else {
+                500
+            }
+        } else {
+            400
+        };
+        let _ = request.respond(Response::empty(StatusCode(status)));
+        return;
+    }
+
     if request.method() != &Method::Get && request.method() != &Method::Head {
         let _ = request.respond(Response::empty(StatusCode(405)));
         return;
     }
-
-    let raw_url = request.url().to_string();
-    let (path_only, query) = raw_url.split_once('?').unwrap_or((&raw_url, ""));
 
     match path_only {
         "/" | "/index.html" => {
@@ -171,14 +241,6 @@ fn handle_request(request: tiny_http::Request, picked_paths: &Arc<Mutex<HashSet<
                 .unwrap_or_default();
             let json = fetch_youtube_oembed(&yt_url);
             respond_bytes(request, json.as_bytes(), "application/json; charset=utf-8");
-        }
-        "/api/open-url" => {
-            if let Some(u) = query_param(query, "url").map(|s| percent_decode(&s)) {
-                if u.starts_with("https://") || u.starts_with("http://") {
-                    let _ = Command::new("cmd").args(["/C", "start", "", &u]).spawn();
-                }
-            }
-            respond_bytes(request, b"{}", "application/json; charset=utf-8");
         }
         "/api/local" => {
             let Some(encoded) = query_param(query, "path") else {
