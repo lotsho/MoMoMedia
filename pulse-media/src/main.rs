@@ -279,35 +279,40 @@ fn serve_file_with_ranges(request: tiny_http::Request, path: &Path) {
     let size = file.metadata().map(|m| m.len()).unwrap_or(0);
     let mime = guess_mime(path);
 
-    let range_hdr = request
-        .headers()
-        .iter()
-        .find(|h| h.field.equiv("Range"))
-        .map(|h| h.value.as_str().to_string());
-
-    if let Some(range_val) = range_hdr {
-        if let Some((start, end)) = parse_byte_range(&range_val, size) {
-            let len = end - start + 1;
-            let mut buf = vec![0u8; len as usize];
-            if file.seek(SeekFrom::Start(start)).is_ok() && file.read_exact(&mut buf).is_ok() {
-                let mut resp = Response::from_data(buf).with_status_code(StatusCode(206));
-                if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()) {
-                    resp.add_header(h);
-                }
-                if let Ok(h) = Header::from_bytes(&b"Accept-Ranges"[..], &b"bytes"[..]) {
-                    resp.add_header(h);
-                }
-                let cr = format!("bytes {start}-{end}/{size}");
-                if let Ok(h) = Header::from_bytes(&b"Content-Range"[..], cr.as_bytes()) {
-                    resp.add_header(h);
-                }
-                let _ = request.respond(resp);
-                return;
+    let range = request.headers().iter().find(|h| h.field.equiv("Range"));
+    let (status, len, content_range) = if let Some(header) = range {
+        let Some((start, end)) = parse_byte_range(header.value.as_str(), size) else {
+            let mut resp = Response::empty(StatusCode(416));
+            let value = format!("bytes */{size}");
+            if let Ok(h) = Header::from_bytes(&b"Content-Range"[..], value.as_bytes()) {
+                resp.add_header(h);
             }
+            let _ = request.respond(resp);
+            return;
+        };
+        if file.seek(SeekFrom::Start(start)).is_err() {
+            let _ = request.respond(Response::empty(StatusCode(500)));
+            return;
+        }
+        (206, end - start + 1, Some(format!("bytes {start}-{end}/{size}")))
+    } else {
+        (200, size, None)
+    };
+
+    // Stream only the selected bytes without allocating a range-sized buffer.
+    let mut resp = Response::new(
+        StatusCode(status),
+        Vec::new(),
+        file.take(len),
+        usize::try_from(len).ok(),
+        None,
+    )
+    .with_chunked_threshold(usize::MAX);
+    if let Some(value) = content_range {
+        if let Ok(h) = Header::from_bytes(&b"Content-Range"[..], value.as_bytes()) {
+            resp.add_header(h);
         }
     }
-
-    let mut resp = Response::from_file(file);
     if let Ok(h) = Header::from_bytes(&b"Content-Type"[..], mime.as_bytes()) {
         resp.add_header(h);
     }
@@ -325,11 +330,11 @@ fn parse_byte_range(header: &str, size: u64) -> Option<(u64, u64)> {
     let (start_s, end_s) = spec.split_once('-')?;
     if start_s.is_empty() {
         let suffix: u64 = end_s.parse().ok()?;
-        return Some((size.saturating_sub(suffix), size - 1));
+        return (suffix > 0).then_some((size.saturating_sub(suffix), size - 1));
     }
     let start: u64 = start_s.parse().ok()?;
     let end: u64 = if end_s.is_empty() {
-        (start + 2 * 1024 * 1024 - 1).min(size - 1)
+        size - 1
     } else {
         end_s.parse::<u64>().ok()?.min(size - 1)
     };
