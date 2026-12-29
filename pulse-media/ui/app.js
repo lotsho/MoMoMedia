@@ -488,7 +488,7 @@
       row.setAttribute("role", "listitem");
 
       const thumbHtml = item.cover
-        ? `<img src="${escapeHtml(item.cover)}" alt="" />`
+        ? `<img loading="lazy" src="${escapeHtml(item.cover)}" alt="" />`
         : `<span>${item.kind === "video" ? "▶" : "♫"}</span>`;
 
       row.innerHTML = `
@@ -526,27 +526,48 @@
 
   // ---------- PC, YouTube & Google Import ----------
   async function loadServerLibrary(notify = false) {
+    if (rescanBtn.disabled) return;
+    rescanBtn.disabled = settingsRescanBtn.disabled = true;
+    let added = 0;
     try {
       const res = await fetch("/api/media");
-      if (!res.ok) return;
-      const items = await res.json();
-      if (!Array.isArray(items)) return;
-      const existing = new Set(state.playlist.map((t) => t.src).filter(Boolean));
-      let added = 0;
-      items.forEach((item) => {
-        if (item.src && existing.has(item.src)) return;
-        state.playlist.push(item);
-        added += 1;
-      });
-      if (added > 0) {
-        renderPlaylist();
-        renderNextUp();
+      if (!res.ok || !res.body) throw new Error("Scan unavailable");
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      const existing = new Set(state.playlist.map((t) => t.src));
+      let indexed = state.playlist.length;
+      let pending = "";
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        // Include any files manually imported while this scan was in progress.
+        while (indexed < state.playlist.length) existing.add(state.playlist[indexed++].src);
+        const lines = (pending + value).split("\n");
+        pending = lines.pop();
+        for (const line of lines) {
+          const item = JSON.parse(line);
+          if (existing.has(item.src)) continue;
+          existing.add(item.src);
+          state.playlist.push(item);
+          indexed++;
+          added++;
+          if (added === 25) {
+            renderPlaylist();
+            renderNextUp();
+          }
+        }
       }
+      if (pending) throw new Error("Incomplete library response");
       if (notify) {
         showToast(added > 0 ? `Imported ${added} media file(s) from PC` : "PC media library is up to date");
       }
     } catch {
-      if (notify) showToast("Unable to scan PC library");
+      showToast("PC scan interrupted. Select Rescan to try again.");
+    } finally {
+      rescanBtn.disabled = settingsRescanBtn.disabled = false;
+      if (added > 0) {
+        renderPlaylist();
+        renderNextUp();
+      }
     }
   }
 

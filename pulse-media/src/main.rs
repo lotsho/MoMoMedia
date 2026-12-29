@@ -1,6 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use lofty::file::AudioFile;
 use lofty::prelude::{Accessor, TaggedFileExt};
 use serde::Serialize;
@@ -22,8 +21,6 @@ const INDEX_HTML: &[u8] = include_bytes!("../ui/index.html");
 const STYLES_CSS: &[u8] = include_bytes!("../ui/styles.css");
 const APP_JS: &[u8] = include_bytes!("../ui/app.js");
 const MO_ICO: &[u8] = include_bytes!("../../assets/mo-icon.ico");
-
-const MAX_SCAN_ITEMS: usize = 300;
 
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -242,9 +239,14 @@ fn handle_request(
             respond_bytes(request, MO_ICO, "image/x-icon");
         }
         "/api/media" => {
-            let items = scan_pc_media();
-            let json = serde_json::to_string(&items).unwrap_or_else(|_| "[]".to_string());
-            respond_bytes(request, json.as_bytes(), "application/json; charset=utf-8");
+            let stream = LibraryStream {
+                items: scan_pc_media(),
+                line: std::io::Cursor::new(Vec::new()),
+            };
+            let mut response = Response::new(StatusCode(200), vec![], stream, None, None);
+            response.add_header(Header::from_bytes("Content-Type", "application/x-ndjson").unwrap());
+            response.add_header(Header::from_bytes("Cache-Control", "no-store").unwrap());
+            let _ = request.respond(response);
         }
         "/api/pick-files" => {
             let files = rfd::FileDialog::new()
@@ -280,7 +282,7 @@ fn handle_request(
             let json = fetch_youtube_oembed(&yt_url);
             respond_bytes(request, json.as_bytes(), "application/json; charset=utf-8");
         }
-        "/api/local" => {
+        "/api/local" | "/api/cover" => {
             let Some(encoded) = query_param(query, "path") else {
                 let _ = request.respond(Response::empty(StatusCode(400)));
                 return;
@@ -290,7 +292,11 @@ fn handle_request(
                 let _ = request.respond(Response::empty(StatusCode(403)));
                 return;
             };
-            serve_file_with_ranges(request, &safe_file);
+            if path_only == "/api/cover" {
+                serve_cover(request, &safe_file);
+            } else {
+                serve_file_with_ranges(request, &safe_file);
+            }
         }
         _ => {
             let _ = request.respond(Response::empty(StatusCode(404)));
@@ -428,41 +434,68 @@ fn validate_media_path(raw: &str, picked: &Arc<Mutex<HashSet<PathBuf>>>) -> Opti
     None
 }
 
-fn scan_pc_media() -> Vec<MediaItem> {
-    let mut items = Vec::new();
-    let mut seen = HashSet::new();
-
-    for (label, root) in pc_media_roots() {
-        if items.len() >= MAX_SCAN_ITEMS {
-            break;
-        }
-        for entry in WalkDir::new(root)
-            .max_depth(3)
-            .follow_links(false)
-            .into_iter()
-            .filter_entry(|e| {
-                let name = e.file_name().to_string_lossy();
-                !name.starts_with('.') && !matches!(name.as_ref(), "node_modules" | "target" | "AppData")
-            })
-            .flatten()
+fn serve_cover(request: tiny_http::Request, path: &Path) {
+    if let Ok(file) = lofty::read_from_path(path) {
+        if let Some(pic) = file.primary_tag().or_else(|| file.first_tag())
+            .and_then(|tag| tag.pictures().first())
         {
-            if items.len() >= MAX_SCAN_ITEMS {
-                break;
-            }
-            if !entry.file_type().is_file() || !is_supported_media(entry.path()) {
-                continue;
-            }
-            if let Ok(canon) = fs::canonicalize(entry.path()) {
-                if !seen.insert(canon.clone()) {
-                    continue;
-                }
-                if let Some(item) = build_media_item(&canon, label) {
-                    items.push(item);
-                }
-            }
+            let mime = match pic.mime_type().map(|m| m.as_str()) {
+                Some("image/png") => "image/png",
+                Some("image/webp") => "image/webp",
+                Some("image/gif") => "image/gif",
+                _ => "image/jpeg",
+            };
+            let mut response = Response::from_data(pic.data().to_vec());
+            response.add_header(Header::from_bytes("Content-Type", mime).unwrap());
+            let _ = request.respond(response);
+            return;
         }
     }
-    items
+    let _ = request.respond(Response::empty(StatusCode(404)));
+}
+
+// Emit one JSON record at a time. Dropping the response also stops the scan.
+struct LibraryStream<I> {
+    items: I,
+    line: std::io::Cursor<Vec<u8>>,
+}
+
+impl<I: Iterator<Item = MediaItem>> Read for LibraryStream<I> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.line.position() == self.line.get_ref().len() as u64 {
+            let Some(item) = self.items.next() else { return Ok(0) };
+            let mut line = serde_json::to_vec(&item)?;
+            line.push(b'\n');
+            self.line = std::io::Cursor::new(line);
+        }
+        self.line.read(buf)
+    }
+}
+
+fn scan_pc_media() -> impl Iterator<Item = MediaItem> {
+    let mut seen = HashSet::new();
+    pc_media_roots().into_iter()
+        .flat_map(|(label, root)| {
+            WalkDir::new(root)
+                .follow_links(false)
+                .into_iter()
+                .filter_entry(|e| {
+                    let name = e.file_name().to_string_lossy();
+                    !name.starts_with('.') && !matches!(name.as_ref(), "node_modules" | "target" | "AppData")
+                })
+                .flatten()
+                .map(move |entry| (label, entry))
+        })
+        .filter_map(move |(label, entry)| {
+            if !entry.file_type().is_file() || !is_supported_media(entry.path()) {
+                return None;
+            }
+            let canon = fs::canonicalize(entry.path()).ok()?;
+            if !seen.insert(canon.clone()) {
+                return None;
+            }
+            build_media_item(&canon, label)
+        })
 }
 
 fn build_media_item(path: &Path, source_label: &str) -> Option<MediaItem> {
@@ -503,9 +536,8 @@ fn build_media_item(path: &Path, source_label: &str) -> Option<MediaItem> {
                         artist = format!("{} • {source_label}", a.trim());
                     }
                 }
-                if let Some(pic) = tag.pictures().first() {
-                    let mime = pic.mime_type().map(|m| m.as_str()).unwrap_or("image/jpeg");
-                    cover = Some(format!("data:{mime};base64,{}", B64.encode(pic.data())));
+                if !tag.pictures().is_empty() {
+                    cover = Some(format!("/api/cover?path={}", percent_encode(&path.to_string_lossy())));
                 }
             }
         }
