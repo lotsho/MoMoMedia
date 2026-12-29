@@ -154,15 +154,37 @@ fn open_search(url: &str) -> bool {
     }
 }
 
+fn favorites_path() -> std::io::Result<PathBuf> {
+    let root = dirs::data_local_dir()
+        .ok_or_else(|| std::io::Error::other("Local application data unavailable"))?;
+    Ok(root.join("PulseMedia").join("favorites.json"))
+}
+
+fn load_favorites() -> std::io::Result<Vec<String>> {
+    match fs::read(favorites_path()?) {
+        Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(err) => Err(err),
+    }
+}
+
+fn save_favorites(ids: &[String]) -> std::io::Result<()> {
+    let path = favorites_path()?;
+    fs::create_dir_all(path.parent().unwrap())?;
+    let temp = path.with_extension(format!("{}.tmp", std::process::id()));
+    fs::write(&temp, serde_json::to_vec(ids)?)?;
+    fs::rename(temp, path)
+}
+
 fn handle_request(
-    request: tiny_http::Request,
+    mut request: tiny_http::Request,
     picked_paths: &Arc<Mutex<HashSet<PathBuf>>>,
     port: u16,
 ) {
     let raw_url = request.url().to_string();
     let (path_only, query) = raw_url.split_once('?').unwrap_or((&raw_url, ""));
 
-    if path_only == "/api/search" {
+    if path_only == "/api/search" || path_only == "/api/favorites" {
         let origin = format!("http://127.0.0.1:{port}");
         let same_origin = request
             .headers()
@@ -172,6 +194,22 @@ fn handle_request(
             405
         } else if !same_origin {
             403
+        } else if path_only == "/api/favorites" {
+            // A null body requests the current list. Only accept arrays of string IDs for writes.
+            let input = request.as_reader().take(4 * 1024 * 1024 + 1);
+            match serde_json::from_reader::<_, Option<Vec<String>>>(input) {
+                Ok(None) => match load_favorites() {
+                    Ok(ids) => {
+                        let data = serde_json::to_vec(&ids).unwrap();
+                        respond_bytes(request, &data, "application/json");
+                        return;
+                    }
+                    Err(_) => 500,
+                },
+                Ok(Some(ids)) if save_favorites(&ids).is_ok() => 204,
+                Ok(Some(_)) => 500,
+                Err(_) => 400,
+            }
         } else if let Some(url) = search_url(query) {
             if open_search(&url) {
                 204

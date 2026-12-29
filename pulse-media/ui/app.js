@@ -98,7 +98,7 @@
         sourceLabel: "HLS Stream",
       },
     ],
-    favorites: new Set(JSON.parse(localStorage.getItem("pulse_favs") || "[]")),
+    favorites: new Set(),
     currentIndex: 0,
     view: "playlists",
     filter: "all",
@@ -558,7 +558,7 @@
       const url = URL.createObjectURL(file);
       const isAudio = file.type.startsWith("audio/") || /\.(mp3|wav|ogg|flac|m4a|aac|wma)$/i.test(file.name);
       state.playlist.push({
-        id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: `local-${file.name}-${file.size}-${file.lastModified}`,
         title: file.name.replace(/\.[^/.]+$/, ""),
         artist: `PC File • ${(file.size / (1024 * 1024)).toFixed(1)} MB`,
         kind: isAudio ? "audio" : "video",
@@ -618,7 +618,7 @@
     } catch {}
 
     state.playlist.push({
-      id: `yt-${vid}-${Date.now()}`,
+      id: `yt-${vid}`,
       title,
       artist,
       kind: "video",
@@ -709,14 +709,42 @@
     showToast(`Repeat: ${state.repeat}`);
   });
 
-  favBtn.addEventListener("click", () => {
+  async function syncFavorites(ids) {
+    const response = await fetch("/api/favorites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(ids),
+    });
+    if (!response.ok) throw new Error("Favorites unavailable");
+    state.favorites = new Set(ids ?? await response.json());
+    favBtn.classList.toggle("active", state.favorites.has(getCurrentTrack()?.id));
+    renderPlaylist();
+  }
+
+  async function loadFavorites() {
+    favBtn.disabled = true;
+    try {
+      await syncFavorites(null);
+      favBtn.disabled = false;
+    } catch {
+      showToast("Could not load favorites. Saving is disabled to protect your list.");
+    }
+  }
+
+  favBtn.addEventListener("click", async () => {
     const track = getCurrentTrack();
     if (!track) return;
-    if (state.favorites.has(track.id)) state.favorites.delete(track.id);
-    else state.favorites.add(track.id);
-    localStorage.setItem("pulse_favs", JSON.stringify([...state.favorites]));
-    favBtn.classList.toggle("active", state.favorites.has(track.id));
-    renderPlaylist();
+    const next = new Set(state.favorites);
+    if (next.has(track.id)) next.delete(track.id);
+    else next.add(track.id);
+    favBtn.disabled = true;
+    try {
+      await syncFavorites([...next]);
+    } catch {
+      showToast("Could not save favorites");
+    } finally {
+      favBtn.disabled = false;
+    }
   });
 
   // Navigation & Filters
@@ -878,6 +906,13 @@
     openSearch("google", "mp3 song download")
   );
 
+  async function streamId(urls) {
+    // Keep signed URLs and access tokens out of the saved favorites file.
+    const bytes = new TextEncoder().encode(JSON.stringify(urls));
+    const hash = await crypto.subtle.digest("SHA-256", bytes);
+    return "stream-" + btoa(String.fromCharCode(...new Uint8Array(hash)));
+  }
+
   importForm.addEventListener("submit", async (e) => {
     e.preventDefault();
     if (state.importTab === "youtube") {
@@ -890,7 +925,7 @@
       const title = document.getElementById("googleTitleInput").value.trim() || "Google / Web Media";
       const kind = document.getElementById("googleKindSelect").value;
       state.playlist.push({
-        id: `web-${Date.now()}`,
+        id: await streamId([src]),
         title,
         artist: rawUrl.includes("drive.google.com") ? "Google Drive" : "Web Stream",
         kind,
@@ -912,7 +947,7 @@
       });
       if (!sources.length) { showToast("Add at least one quality URL"); return; }
       state.playlist.push({
-        id: `mq-${Date.now()}`,
+        id: await streamId(sources.map((source) => source.src)),
         title,
         artist: `Multi-Quality (${sources.map((s) => s.label).join("/")})`,
         kind: "video",
@@ -939,5 +974,6 @@
 
   renderPlaylist();
   loadTrack(0, false);
+  loadFavorites();
   loadServerLibrary(false);
 })();
