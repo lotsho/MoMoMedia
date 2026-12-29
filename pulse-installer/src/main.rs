@@ -133,8 +133,13 @@ fn perform_install(
     start_menu: bool,
     launch: bool,
 ) -> Result<(), String> {
-    if APP_EXE_GZ.is_empty() {
-        return Err("Embedded PulseMedia.exe payload is empty. Build pulse-media first.".to_string());
+    // Verify the payload before stopping the player or changing an existing installation.
+    let mut exe_bytes = Vec::new();
+    GzDecoder::new(APP_EXE_GZ)
+        .read_to_end(&mut exe_bytes)
+        .map_err(|e| format!("Cannot unpack PulseMedia.exe: {e}"))?;
+    if exe_bytes.is_empty() {
+        return Err("The installer contains an empty PulseMedia.exe.".to_string());
     }
 
     // Register the same absolute location that the uninstaller will run from.
@@ -147,13 +152,6 @@ fn perform_install(
         .status();
 
     fs::create_dir_all(install_dir).map_err(|e| format!("Failed to create folder: {e}"))?;
-
-    // Decompress PulseMedia.exe
-    let mut decoder = GzDecoder::new(APP_EXE_GZ);
-    let mut exe_bytes = Vec::new();
-    decoder
-        .read_to_end(&mut exe_bytes)
-        .map_err(|e| format!("Decompression error: {e}"))?;
 
     let exe_path = install_dir.join("PulseMedia.exe");
     fs::write(&exe_path, &exe_bytes).map_err(|e| format!("Failed to write PulseMedia.exe: {e}"))?;

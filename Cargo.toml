@@ -3,6 +3,8 @@ members = [
     "pulse-media",
     "pulse-installer",
 ]
+# Setup embeds the finished release executable and must be built separately.
+default-members = ["pulse-media"]
 resolver = "2"
 
 [workspace.package]
