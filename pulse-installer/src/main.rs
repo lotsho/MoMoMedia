@@ -12,6 +12,7 @@ use tao::event_loop::{ControlFlow, EventLoopBuilder};
 use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
 
+const UNINSTALL_SCRIPT: &str = include_str!("uninstall.ps1");
 const APP_EXE_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/PulseMedia.exe.gz"));
 const MO_ICO: &[u8] = include_bytes!("../../assets/mo-icon.ico");
 
@@ -136,6 +137,11 @@ fn perform_install(
         return Err("Embedded PulseMedia.exe payload is empty. Build pulse-media first.".to_string());
     }
 
+    // Register the same absolute location that the uninstaller will run from.
+    let location = std::path::absolute(install_dir)
+        .map_err(|e| format!("Invalid installation folder: {e}"))?;
+    let install_dir = location.as_path();
+
     let _ = Command::new("taskkill.exe")
         .args(["/F", "/IM", "PulseMedia.exe"])
         .status();
@@ -157,9 +163,9 @@ fn perform_install(
 
     // Copy self as uninstaller
     let uninst_path = install_dir.join("PulseMedia-Uninstall.exe");
-    if let Ok(self_exe) = env::current_exe() {
-        let _ = fs::copy(self_exe, &uninst_path);
-    }
+    let self_exe = env::current_exe().map_err(|e| format!("Cannot locate setup: {e}"))?;
+    fs::copy(self_exe, &uninst_path)
+        .map_err(|e| format!("Failed to install the uninstaller: {e}"))?;
 
     create_shortcuts(install_dir, &exe_path, &icon_path, &uninst_path, desktop, start_menu);
     register_uninstaller(install_dir, &exe_path, &uninst_path);
@@ -234,46 +240,40 @@ fn register_uninstaller(install_dir: &Path, exe_path: &Path, uninst_path: &Path)
 }
 
 fn run_uninstaller() {
-    if !confirm_box("Are you sure you want to uninstall PulseMedia?", "PulseMedia Uninstall") {
+    let Ok(exe) = env::current_exe() else {
+        info_box("Cannot locate the uninstaller.", "PulseMedia Uninstall");
+        return;
+    };
+    if !confirm_box(
+        "Close PulseMedia before continuing. Uninstall PulseMedia?",
+        "PulseMedia Uninstall",
+    ) {
         return;
     }
+    let Some(windows) = env::var_os("SystemRoot") else {
+        info_box("Cannot locate Windows PowerShell.", "PulseMedia Uninstall");
+        return;
+    };
 
-    let _ = Command::new("taskkill.exe")
-        .args(["/F", "/IM", "PulseMedia.exe"])
-        .status();
-
-    if let Some(desktop) = dirs::desktop_dir() {
-        let _ = fs::remove_file(desktop.join("PulseMedia.lnk"));
-    }
-    if let Some(appdata) = dirs::config_dir() {
-        let sm = appdata
-            .join("Microsoft")
-            .join("Windows")
-            .join("Start Menu")
-            .join("Programs")
-            .join("PulseMedia");
-        let _ = fs::remove_dir_all(sm);
-    }
-
-    let _ = Command::new("reg.exe")
+    // Windows locks the running uninstaller. Let the helper wait for us to exit.
+    // Keep paths out of the command text, even for custom installation folders.
+    let powershell = PathBuf::from(windows).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let helper = Command::new(powershell)
+        .current_dir(env::temp_dir())
+        .env("PULSE_UNINSTALL_EXE", exe)
+        .env("PULSE_UNINSTALL_PID", std::process::id().to_string())
         .args([
-            "delete",
-            r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\PulseMedia",
-            "/f",
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
         ])
-        .status();
-
-    let install_dir = env::current_exe()
-        .ok()
-        .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-        .unwrap_or_else(default_install_dir);
-
-    let cmd_arg = format!(
-        "/c ping 127.0.0.1 -n 2 > nul & rmdir /s /q \"{}\"",
-        install_dir.display()
-    );
-    let _ = Command::new("cmd.exe").args(["/C", &cmd_arg]).spawn();
-    info_box("PulseMedia has been completely uninstalled.", "PulseMedia Uninstall");
+        .arg(format!("{UNINSTALL_SCRIPT}\nInvoke-PulseUninstall"))
+        .spawn();
+    if helper.is_err() {
+        info_box("Could not start uninstall cleanup.", "PulseMedia Uninstall");
+    }
 }
 
 #[cfg(windows)]
