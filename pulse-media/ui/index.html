@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseMedia — Audio &amp; Multi-Quality Video Player</title>
+  <link rel="icon" href="/favicon.ico" type="image/x-icon" />
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <div class="app-frame" id="appFrame">
+    <!-- Main 3-Column Area -->
+    <div class="main-grid">
+      <!-- Left Navigation Sidebar -->
+      <aside class="sidebar">
+        <div class="brand">
+          <div class="mo-logo" aria-hidden="true">
+            <svg viewBox="0 0 64 64" width="36" height="36">
+              <defs>
+                <linearGradient id="moGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stop-color="#22d3ee" />
+                  <stop offset="50%" stop-color="#34d399" />
+                  <stop offset="100%" stop-color="#818cf8" />
+                </linearGradient>
+              </defs>
+              <circle cx="32" cy="32" r="26" fill="#0f172a" stroke="url(#moGrad)" stroke-width="5.5" />
+              <path d="M20 44V20l12 14 12-14v24" fill="none" stroke="#f8fafc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <span class="brand-name">PulseMedia</span>
+        </div>
+
+        <nav class="nav-list" aria-label="Main navigation">
+          <button class="nav-item" data-view="library" type="button">
+            <span class="nav-ico">⊞</span><span>Library</span>
+          </button>
+          <button class="nav-item active" data-view="playlists" type="button">
+            <span class="nav-ico">♫</span><span>Playlists</span>
+          </button>
+          <button class="nav-item" data-view="search" type="button">
+            <span class="nav-ico">⌕</span><span>Search</span>
+          </button>
+          <button class="nav-item" data-view="videos" type="button">
+            <span class="nav-ico">▶</span><span>Videos</span>
+          </button>
+          <button class="nav-item" data-view="import" id="navImportBtn" type="button">
+            <span class="nav-ico">⊕</span><span>YouTube / Google</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer">
+          <button class="nav-item" data-view="settings" type="button">
+            <span class="nav-ico">⚙</span><span>Settings</span>
+          </button>
+        </div>
+      </aside>
+
+      <!-- Center Content Pane -->
+      <main class="center-pane" id="dropZone">
+        <header class="center-topbar">
+          <div class="nav-arrows">
+            <button class="circle-btn" id="backBtn" type="button" title="Back">‹</button>
+            <button class="circle-btn" id="fwdBtn" type="button" title="Forward">›</button>
+            <div class="search-box" id="searchBox">
+              <span class="search-ico">⌕</span>
+              <input id="searchInput" type="search" placeholder="Search songs, artists, videos, or paste URL..." />
+            </div>
+          </div>
+
+          <div class="topbar-tools">
+            <button class="pill-btn" id="pickFilesBtn" type="button" title="Import songs or videos from PC">+ PC Files</button>
+            <button class="pill-btn accent" id="openImportModalBtn" type="button" title="Import from YouTube or Google">+ YouTube / Google</button>
+            <button class="icon-round-btn" id="rescanBtn" type="button" title="Scan Desktop, Music, Videos, Downloads">↻</button>
+          </div>
+        </header>
+
+        <!-- Embedded Video / YouTube Stage (shown when playing video or YouTube) -->
+        <section class="video-stage-wrap" id="videoStageWrap" hidden>
+          <div class="video-stage" id="videoStage">
+            <video id="mediaElement" playsinline preload="metadata"></video>
+            <iframe
+              id="youtubeFrame"
+              title="YouTube Player"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowfullscreen
+              hidden
+            ></iframe>
+            <div class="stage-top-badges">
+              <span class="stage-badge" id="qualityBadge" hidden>Auto</span>
+              <div class="stage-actions">
+                <button class="mini-pill" id="pipBtn" type="button" title="Picture in Picture">PiP</button>
+                <button class="mini-pill" id="fullscreenBtn" type="button" title="Fullscreen">⛶</button>
+                <button class="mini-pill" id="collapseVideoBtn" type="button" title="Hide Video Stage">✕</button>
+              </div>
+            </div>
+            <!-- Bottom Media Control Bar inside Video Stage -->
+            <div class="stage-bottom-bar" id="stageBottomBar">
+              <div class="stage-bar-controls">
+                <button class="stage-ctrl-btn" id="stagePrevBtn" type="button" title="Previous">⏮ Prev</button>
+                <button class="stage-play-btn" id="stagePlayBtn" type="button" title="Pause / Continue">▶ Continue</button>
+                <button class="stage-ctrl-btn" id="stageNextBtn" type="button" title="Next">Next ⏭</button>
+                <span class="stage-time" id="stageTimeEl">0:00 / 0:00</span>
+              </div>
+              <div class="stage-progress-wrap">
+                <div class="seek-rail">
+                  <div class="seek-fill" id="stageSeekFill"></div>
+                </div>
+                <input id="stageSeekSlider" type="range" min="0" max="100" step="0.1" value="0" aria-label="Video Seek" />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- View Heading & Filter Chips -->
+        <div class="view-header">
+          <div>
+            <h1 id="viewHeading">Playlists</h1>
+            <div class="sub-row">
+              <span class="sub-kicker" id="viewSubheading">CHILL VIBES • ALL MEDIA</span>
+              <div class="filter-chips">
+                <button class="chip active" data-filter="all" type="button">All</button>
+                <button class="chip" data-filter="audio" type="button">Songs</button>
+                <button class="chip" data-filter="video" type="button">Videos</button>
+                <button class="chip" data-filter="favorites" type="button">Favorites</button>
+              </div>
+            </div>
+          </div>
+          <span class="track-count" id="playlistCount">0 tracks</span>
+        </div>
+
+        <!-- Track Table -->
+        <div class="track-list-wrap">
+          <div class="track-list" id="playlistList" role="list"></div>
+          <div class="empty-state" id="emptyState" hidden>
+            <p>No matching tracks found.</p>
+            <button class="pill-btn accent" id="emptyImportBtn" type="button">Import from PC, YouTube, or Google</button>
+          </div>
+        </div>
+
+        <!-- Settings View Overlay -->
+        <section class="settings-panel" id="settingsPanel" hidden>
+          <h2>Settings</h2>
+          <div class="setting-card">
+            <div>
+              <h3>PC Media Scanner</h3>
+              <p>Automatically scans Desktop, Music, Videos, and Downloads for audio and video files.</p>
+            </div>
+            <button class="pill-btn accent" id="settingsRescanBtn" type="button">↻ Scan PC Now</button>
+          </div>
+          <div class="setting-card">
+            <div>
+              <h3>Audio Visualizer Style</h3>
+              <p>Choose how the real-time visualizer renders in the Now Playing panel.</p>
+            </div>
+            <div class="viz-toggle">
+              <button class="chip active" data-viz="bars" type="button">Bars</button>
+              <button class="chip" data-viz="wave" type="button">Wave</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- Right Now-Playing Panel -->
+      <aside class="right-panel" id="rightPanel">
+        <div class="now-card">
+          <div class="cover-art" id="rightCoverArt">
+            <div class="cover-fallback" id="coverFallback">
+              <svg viewBox="0 0 64 64" width="68" height="68">
+                <circle cx="32" cy="32" r="26" fill="rgba(15,23,42,0.55)" stroke="url(#moGrad)" stroke-width="4.5" />
+                <path d="M20 44V20l12 14 12-14v24" fill="none" stroke="#f8fafc" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+            <img id="rightCoverImg" alt="Album Cover" hidden />
+          </div>
+
+          <div class="now-meta">
+            <h2 id="rightTitle">PulseMedia Ready</h2>
+            <p id="rightArtist">Select a song or video</p>
+          </div>
+        </div>
+
+        <div class="lyrics-box" id="lyricsBox">
+          <div class="section-head">
+            <span>Lyrics &amp; Visualizer</span>
+            <span class="source-tag" id="rightSourceTag">PC / Stream</span>
+          </div>
+          <p class="lyrics-sub" id="rightMetaLine">Drop files or import from YouTube &amp; Google.</p>
+          <canvas id="visualizerCanvas" width="320" height="72"></canvas>
+        </div>
+
+        <div class="next-up-box">
+          <div class="section-head">
+            <span>Next Up</span>
+          </div>
+          <div class="next-up-list" id="nextUpList"></div>
+        </div>
+      </aside>
+    </div>
+
+    <!-- Bottom Persistent Player Bar -->
+    <footer class="player-bar">
+      <!-- Current Track Info -->
+      <div class="bar-left">
+        <div class="mini-thumb" id="barThumb">
+          <img id="barThumbImg" alt="" hidden />
+          <span id="barThumbIcon">♫</span>
+        </div>
+        <div class="bar-track-text">
+          <div class="bar-title" id="barTitle">PulseMedia Ready</div>
+          <div class="bar-artist" id="barArtist">PC &amp; Cloud Player</div>
+        </div>
+        <button class="heart-btn" id="favBtn" type="button" title="Toggle Favorite">♥</button>
+      </div>
+
+      <!-- Playback Controls & Glowing Cyan Seek Bar -->
+      <div class="bar-center">
+        <div class="transport-row">
+          <button class="ctrl-icon" id="shuffleBtn" type="button" title="Shuffle">⇄</button>
+          <button class="ctrl-icon" id="prevBtn" type="button" title="Previous">⏮</button>
+          <button class="play-circle" id="playPauseBtn" type="button" title="Play / Pause (Space)">▶</button>
+          <button class="ctrl-icon" id="nextBtn" type="button" title="Next">⏭</button>
+          <button class="ctrl-icon" id="repeatBtn" type="button" title="Repeat">↻</button>
+        </div>
+
+        <div class="progress-row">
+          <span class="time-num" id="currentTimeEl">0:00</span>
+          <div class="seek-bar-wrap" id="seekWrapper">
+            <div class="seek-rail">
+              <div class="seek-fill" id="seekProgress"></div>
+              <div class="seek-knob" id="seekKnob"></div>
+            </div>
+            <input id="seekSlider" type="range" min="0" max="100" step="0.1" value="0" aria-label="Seek" />
+          </div>
+          <span class="time-num" id="durationTimeEl">0:00</span>
+        </div>
+      </div>
+
+      <!-- Right Controls: Quality, Speed, Volume, Panels -->
+      <div class="bar-right">
+        <div class="menu-wrap" id="qualityWrap" hidden>
+          <button class="bar-pill" id="qualityBtn" type="button" title="Video Quality (Q)">
+            <span id="qualityBtnLabel">Auto</span>
+          </button>
+          <div class="popup-menu" id="qualityMenu" hidden>
+            <div class="popup-title">Video Quality</div>
+            <div id="qualityOptions"></div>
+          </div>
+        </div>
+
+        <div class="menu-wrap" id="speedWrap">
+          <button class="bar-pill" id="speedBtn" type="button" title="Playback Speed">
+            <span id="speedBtnLabel">1x</span>
+          </button>
+          <div class="popup-menu" id="speedMenu" hidden>
+            <div class="popup-title">Playback Speed</div>
+            <button class="menu-option" data-speed="0.5" type="button">0.5x</button>
+            <button class="menu-option" data-speed="0.75" type="button">0.75x</button>
+            <button class="menu-option active" data-speed="1" type="button">1x</button>
+            <button class="menu-option" data-speed="1.25" type="button">1.25x</button>
+            <button class="menu-option" data-speed="1.5" type="button">1.5x</button>
+            <button class="menu-option" data-speed="2" type="button">2x</button>
+          </div>
+        </div>
+
+        <div class="vol-wrap">
+          <button class="ctrl-icon" id="muteBtn" type="button" title="Mute (M)">🔊</button>
+          <input id="volumeSlider" class="vol-slider" type="range" min="0" max="1" step="0.02" value="0.85" aria-label="Volume" />
+        </div>
+
+        <button class="ctrl-icon" id="toggleRightBtn" type="button" title="Toggle Now Playing Panel">▤</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- Hidden Browser File Input Fallback -->
+  <input id="fileInput" type="file" accept="video/*,audio/*,.m3u8,.mkv,.flac" multiple hidden />
+
+  <!-- Import Modal: YouTube / Google / Multi-Quality -->
+  <div class="modal-backdrop" id="importModal" hidden>
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="importModalTitle">
+      <div class="modal-head">
+        <h3 id="importModalTitle">Import Song or Video</h3>
+        <button class="ctrl-icon" id="closeImportModal" type="button">✕</button>
+      </div>
+
+      <div class="import-tabs">
+        <button class="chip active" data-import-tab="youtube" type="button">YouTube</button>
+        <button class="chip" data-import-tab="google" type="button">Google Drive / URL</button>
+        <button class="chip" data-import-tab="multi" type="button">Multi-Quality Video</button>
+      </div>
+
+      <form id="importForm" class="import-form">
+        <!-- YouTube Tab -->
+        <div id="tabYoutube" class="tab-pane">
+          <label class="field">
+            <span>YouTube Song or Video URL</span>
+            <input id="ytUrlInput" type="url" placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..." />
+          </label>
+          <div class="quick-links">
+            <span>Quick Search:</span>
+            <input id="ytSearchQuery" type="text" placeholder="Search song name on YouTube / Google..." />
+            <button class="pill-btn" id="openYtSearchBtn" type="button">Search YouTube</button>
+            <button class="pill-btn" id="openGoogleSearchBtn" type="button">Search Google</button>
+          </div>
+        </div>
+
+        <!-- Google Drive / Direct URL Tab -->
+        <div id="tabGoogle" class="tab-pane" hidden>
+          <label class="field">
+            <span>Title (optional)</span>
+            <input id="googleTitleInput" type="text" placeholder="e.g. Chill Vibes Mix" />
+          </label>
+          <label class="field">
+            <span>Google Drive Share Link or Direct Audio/Video URL</span>
+            <input id="googleUrlInput" type="url" placeholder="https://drive.google.com/file/d/.../view or https://.../song.mp3" />
+          </label>
+          <label class="field">
+            <span>Media Type</span>
+            <select id="googleKindSelect">
+              <option value="audio">Audio / Song</option>
+              <option value="video">Video</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- Multi-Quality Video Tab -->
+        <div id="tabMulti" class="tab-pane" hidden>
+          <label class="field">
+            <span>Video Title</span>
+            <input id="mqTitleInput" type="text" placeholder="e.g. Concert 4K" />
+          </label>
+          <label class="field">
+            <span>1080p URL</span>
+            <input id="mq1080" type="url" placeholder="https://.../video-1080p.mp4" />
+          </label>
+          <label class="field">
+            <span>720p URL</span>
+            <input id="mq720" type="url" placeholder="https://.../video-720p.mp4" />
+          </label>
+          <label class="field">
+            <span>480p / 360p URL</span>
+            <input id="mq480" type="url" placeholder="https://.../video-480p.mp4" />
+          </label>
+        </div>
+
+        <div class="modal-foot">
+          <button class="pill-btn" id="cancelImportModal" type="button">Cancel</button>
+          <button class="pill-btn accent" type="submit">Add to Playlist</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</body>
+</html>

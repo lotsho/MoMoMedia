@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <radialGradient id="heartGlow" cx="38%" cy="30%" r="68%">
+      <stop offset="0%" stop-color="#ff5c7c"/>
+      <stop offset="45%" stop-color="#f41e49"/>
+      <stop offset="100%" stop-color="#b00d30"/>
+    </radialGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="6" stdDeviation="10" flood-color="#ff1e4d" flood-opacity="0.45"/>
+    </filter>
+  </defs>
+  <path filter="url(#softShadow)" fill="url(#heartGlow)" d="M128 226 C122 221 26 156 26 88 C26 49 56 22 92 22 C112 22 123 32 128 43 C133 32 144 22 164 22 C200 22 230 49 230 88 C230 156 134 221 128 226 Z"/>
+  <path fill="rgba(255,255,255,0.28)" d="M74 44 C54 50 42 68 44 88 C45 93 52 94 54 88 C57 72 67 59 81 53 C87 50 82 42 74 44 Z"/>
+</svg>
