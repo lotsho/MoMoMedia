@@ -1,14 +1,14 @@
 [workspace]
 members = [
-    "pulse-media",
-    "pulse-installer",
+    "momo-media",
+    "momo-installer",
 ]
 # Setup embeds the finished release executable and must be built separately.
-default-members = ["pulse-media"]
+default-members = ["momo-media"]
 resolver = "2"
 
 [workspace.package]
 version = "1.0.0"
 edition = "2024"
-authors = ["Pulse Media"]
+authors = ["MoMoMedia"]
 license = "MIT"

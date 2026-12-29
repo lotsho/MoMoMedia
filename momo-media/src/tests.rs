@@ -43,7 +43,7 @@ fn local_favorite_ids_match_across_imports_and_scans() {
 
 #[test]
 fn scan_streams_deep_libraries_once_even_with_overlapping_roots() -> std::io::Result<()> {
-    let root = std::env::temp_dir().join(format!("PulseMedia-scan-{}", std::process::id()));
+    let root = std::env::temp_dir().join(format!("MoMoMedia-scan-{}", std::process::id()));
     fs::create_dir(&root)?;
     let nested = root.join("one/two/three/four");
     fs::create_dir_all(&nested)?;

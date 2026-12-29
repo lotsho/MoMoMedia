@@ -4,8 +4,8 @@ fn main() {
     if std::env::var_os("CARGO_CFG_WINDOWS").is_some() {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("../assets/mo-icon.ico");
-        res.set("ProductName", "PulseMedia");
-        res.set("FileDescription", "PulseMedia — Audio & Multi-Quality Video Player");
+        res.set("ProductName", "MoMoMedia");
+        res.set("FileDescription", "MoMoMedia — Audio & Multi-Quality Video Player");
         res.compile().expect("Failed to compile Windows icon resource");
     }
 }

@@ -3,23 +3,23 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot '..\src\uninstall.ps1')
 
 $root = [IO.Directory]::CreateDirectory(
-    [IO.Path]::Combine([IO.Path]::GetTempPath(), 'PulseTest-' + [guid]::NewGuid())
+    [IO.Path]::Combine([IO.Path]::GetTempPath(), 'MoMoMediaTest-' + [guid]::NewGuid())
 ).FullName
 $install = Join-Path $root "Custom [media] & user's files"
 $desktop = Join-Path $root 'Desktop'
 $programs = Join-Path $root 'Programs'
-$menu = Join-Path $programs 'PulseMedia'
-$player = Join-Path $install 'PulseMedia.exe'
-$uninstaller = Join-Path $install 'PulseMedia-Uninstall.exe'
+$menu = Join-Path $programs 'MoMoMedia'
+$player = Join-Path $install 'MoMoMedia.exe'
+$uninstaller = Join-Path $install 'MoMoMedia-Uninstall.exe'
 $icon = Join-Path $install 'mo-icon.ico'
-$shortcut = Join-Path $desktop 'PulseMedia.lnk'
-$playLink = Join-Path $menu 'PulseMedia.lnk'
-$removeLink = Join-Path $menu 'Uninstall PulseMedia.lnk'
+$shortcut = Join-Path $desktop 'MoMoMedia.lnk'
+$playLink = Join-Path $menu 'MoMoMedia.lnk'
+$removeLink = Join-Path $menu 'Uninstall MoMoMedia.lnk'
 $other = Join-Path $install 'notes.txt'
 $nested = Join-Path $install 'Music\keep.mp3'
 $otherMenu = Join-Path $menu 'other.txt'
 
-function Assert-PulseTest($Condition, $Message) {
+function Assert-MoMoMediaTest($Condition, $Message) {
     if (!$Condition) { throw $Message }
 }
 
@@ -41,43 +41,43 @@ try {
 
     foreach ($invalid in @('', $desktop)) {
         $rejected = $false
-        try { Remove-PulseFiles $invalid $uninstaller $desktop $programs }
+        try { Remove-MoMoMediaFiles $invalid $uninstaller $desktop $programs }
         catch { $rejected = $true }
-        Assert-PulseTest $rejected 'Missing or mismatched registration accepted.'
-        Assert-PulseTest ([IO.File]::Exists($player)) 'Removed files before validation.'
+        Assert-MoMoMediaTest $rejected 'Missing or mismatched registration accepted.'
+        Assert-MoMoMediaTest ([IO.File]::Exists($player)) 'Removed files before validation.'
     }
 
     $lock = [IO.File]::Open($player, 'Open', 'Read', 'None')
     try {
         $failed = $false
-        try { Remove-PulseFiles $install $uninstaller $desktop $programs }
+        try { Remove-MoMoMediaFiles $install $uninstaller $desktop $programs }
         catch { $failed = $true }
-        Assert-PulseTest $failed 'Cleanup silently succeeded with a locked player.'
-        Assert-PulseTest ([IO.File]::Exists($uninstaller)) 'Cannot retry uninstall.'
+        Assert-MoMoMediaTest $failed 'Cleanup silently succeeded with a locked player.'
+        Assert-MoMoMediaTest ([IO.File]::Exists($uninstaller)) 'Cannot retry uninstall.'
     } finally {
         $lock.Dispose()
     }
 
-    Remove-PulseFiles $install $uninstaller $desktop $programs
+    Remove-MoMoMediaFiles $install $uninstaller $desktop $programs
     foreach ($file in @($other, $nested, $otherMenu)) {
-        Assert-PulseTest ([IO.File]::ReadAllText($file) -eq 'fixture') "Changed $file"
+        Assert-MoMoMediaTest ([IO.File]::ReadAllText($file) -eq 'fixture') "Changed $file"
     }
-    Assert-PulseTest ([IO.File]::Exists($shortcut)) 'Removed a shortcut to another target.'
+    Assert-MoMoMediaTest ([IO.File]::Exists($shortcut)) 'Removed a shortcut to another target.'
     foreach ($file in @($player, $uninstaller, $icon, $playLink, $removeLink)) {
-        Assert-PulseTest (![IO.File]::Exists($file)) "Left behind $file"
+        Assert-MoMoMediaTest (![IO.File]::Exists($file)) "Left behind $file"
     }
 
     # A dedicated installation with no unrelated files should disappear entirely.
-    $dedicated = Join-Path $root 'PulseMedia'
+    $dedicated = Join-Path $root 'MoMoMedia'
     [void][IO.Directory]::CreateDirectory($dedicated)
-    $exe = Join-Path $dedicated 'PulseMedia-Uninstall.exe'
+    $exe = Join-Path $dedicated 'MoMoMedia-Uninstall.exe'
     [IO.File]::WriteAllText($exe, 'fixture')
-    Remove-PulseFiles $dedicated $exe $null $null
-    Assert-PulseTest (![IO.Directory]::Exists($dedicated)) 'Empty install folder remains.'
+    Remove-MoMoMediaFiles $dedicated $exe $null $null
+    Assert-MoMoMediaTest (![IO.Directory]::Exists($dedicated)) 'Empty install folder remains.'
     Write-Output 'Uninstall regression tests passed.'
 } finally {
     if ([IO.Path]::GetDirectoryName($root) -eq [IO.Path]::GetTempPath().TrimEnd('\') -and
-        [IO.Path]::GetFileName($root) -match '^PulseTest-[0-9a-f-]{36}$') {
+        [IO.Path]::GetFileName($root) -match '^MoMoMediaTest-[0-9a-f-]{36}$') {
         Remove-Item -LiteralPath $root -Recurse -Force
     }
 }

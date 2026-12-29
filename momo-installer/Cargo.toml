@@ -1,31 +1,28 @@
 [package]
-name = "pulse-media"
+name = "momo-installer"
 version.workspace = true
 edition.workspace = true
 build = "build.rs"
 
 [[bin]]
-name = "PulseMedia"
+name = "MoMoMedia-Setup"
 path = "src/main.rs"
 
 [dependencies]
 tao = "0.38"
 wry = "0.58"
-lofty = "0.26"
 rfd = "0.18"
-walkdir = "3.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-tiny_http = "0.12"
 dirs = "6.0"
-image = { version = "0.25", default-features = false, features = ["ico"] }
+flate2 = "1.1"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
-    "Win32_System_Com",
-    "Win32_UI_Shell",
+    "Win32_System_Registry",
     "Win32_UI_WindowsAndMessaging",
 ] }
 
 [build-dependencies]
 winresource = "0.1"
+flate2 = "1.1"

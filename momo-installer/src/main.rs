@@ -13,7 +13,7 @@ use tao::window::WindowBuilder;
 use wry::WebViewBuilder;
 
 const UNINSTALL_SCRIPT: &str = include_str!("uninstall.ps1");
-const APP_EXE_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/PulseMedia.exe.gz"));
+const APP_EXE_GZ: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/MoMoMedia.exe.gz"));
 const MO_ICO: &[u8] = include_bytes!("../../assets/mo-icon.ico");
 
 #[derive(Debug)]
@@ -51,7 +51,7 @@ fn main() {
     let proxy = event_loop.create_proxy();
 
     let window = WindowBuilder::new()
-        .with_title("PulseMedia Setup")
+        .with_title("MoMoMedia Setup")
         .with_inner_size(tao::dpi::LogicalSize::new(560.0, 460.0))
         .with_resizable(false)
         .build(&event_loop)
@@ -80,10 +80,10 @@ fn main() {
                     match msg {
                         WizardMsg::Browse => {
                             if let Some(folder) = rfd::FileDialog::new()
-                                .set_title("Choose PulseMedia Install Folder")
+                                .set_title("Choose MoMoMedia Install Folder")
                                 .pick_folder()
                             {
-                                let chosen = folder.join("PulseMedia");
+                                let chosen = folder.join("MoMoMedia");
                                 let js = format!(
                                     "document.getElementById('dirInput').value = {};",
                                     serde_json::to_string(&chosen.to_string_lossy().to_string())
@@ -124,7 +124,7 @@ fn default_install_dir() -> PathBuf {
     dirs::data_local_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("Programs")
-        .join("PulseMedia")
+        .join("MoMoMedia")
 }
 
 fn perform_install(
@@ -137,9 +137,9 @@ fn perform_install(
     let mut exe_bytes = Vec::new();
     GzDecoder::new(APP_EXE_GZ)
         .read_to_end(&mut exe_bytes)
-        .map_err(|e| format!("Cannot unpack PulseMedia.exe: {e}"))?;
+        .map_err(|e| format!("Cannot unpack MoMoMedia.exe: {e}"))?;
     if exe_bytes.is_empty() {
-        return Err("The installer contains an empty PulseMedia.exe.".to_string());
+        return Err("The installer contains an empty MoMoMedia.exe.".to_string());
     }
 
     // Register the same absolute location that the uninstaller will run from.
@@ -148,19 +148,19 @@ fn perform_install(
     let install_dir = location.as_path();
 
     let _ = Command::new("taskkill.exe")
-        .args(["/F", "/IM", "PulseMedia.exe"])
+        .args(["/F", "/IM", "MoMoMedia.exe"])
         .status();
 
     fs::create_dir_all(install_dir).map_err(|e| format!("Failed to create folder: {e}"))?;
 
-    let exe_path = install_dir.join("PulseMedia.exe");
-    fs::write(&exe_path, &exe_bytes).map_err(|e| format!("Failed to write PulseMedia.exe: {e}"))?;
+    let exe_path = install_dir.join("MoMoMedia.exe");
+    fs::write(&exe_path, &exe_bytes).map_err(|e| format!("Failed to write MoMoMedia.exe: {e}"))?;
 
     let icon_path = install_dir.join("mo-icon.ico");
     let _ = fs::write(&icon_path, MO_ICO);
 
     // Copy self as uninstaller
-    let uninst_path = install_dir.join("PulseMedia-Uninstall.exe");
+    let uninst_path = install_dir.join("MoMoMedia-Uninstall.exe");
     let self_exe = env::current_exe().map_err(|e| format!("Cannot locate setup: {e}"))?;
     fs::copy(self_exe, &uninst_path)
         .map_err(|e| format!("Failed to install the uninstaller: {e}"))?;
@@ -191,20 +191,20 @@ fn create_shortcuts(
     if desktop {
         ps.push_str(&format!(
             "$d = [Environment]::GetFolderPath('Desktop'); \
-             $s1 = $w.CreateShortcut((Join-Path $d 'PulseMedia.lnk')); \
+             $s1 = $w.CreateShortcut((Join-Path $d 'MoMoMedia.lnk')); \
              $s1.TargetPath = '{exe_s}'; $s1.WorkingDirectory = '{install_s}'; \
              $s1.IconLocation = '{ico_s},0'; \
-             $s1.Description = 'PulseMedia Audio & Multi-Quality Video Player'; $s1.Save(); "
+             $s1.Description = 'MoMoMedia Audio & Multi-Quality Video Player'; $s1.Save(); "
         ));
     }
     if start_menu {
         ps.push_str(&format!(
-            "$sm = Join-Path ([Environment]::GetFolderPath('Programs')) 'PulseMedia'; \
+            "$sm = Join-Path ([Environment]::GetFolderPath('Programs')) 'MoMoMedia'; \
              New-Item -ItemType Directory -Path $sm -Force | Out-Null; \
-             $s2 = $w.CreateShortcut((Join-Path $sm 'PulseMedia.lnk')); \
+             $s2 = $w.CreateShortcut((Join-Path $sm 'MoMoMedia.lnk')); \
              $s2.TargetPath = '{exe_s}'; $s2.WorkingDirectory = '{install_s}'; \
              $s2.IconLocation = '{ico_s},0'; $s2.Save(); \
-             $s3 = $w.CreateShortcut((Join-Path $sm 'Uninstall PulseMedia.lnk')); \
+             $s3 = $w.CreateShortcut((Join-Path $sm 'Uninstall MoMoMedia.lnk')); \
              $s3.TargetPath = '{uninst_s}'; $s3.Arguments = '--uninstall'; \
              $s3.WorkingDirectory = '{install_s}'; $s3.IconLocation = '{ico_s},0'; $s3.Save(); "
         ));
@@ -216,15 +216,15 @@ fn create_shortcuts(
 }
 
 fn register_uninstaller(install_dir: &Path, exe_path: &Path, uninst_path: &Path) {
-    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\PulseMedia";
+    let key = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\MoMoMedia";
     let uninst_cmd = format!("\"{}\" --uninstall", uninst_path.display());
     let icon_val = format!("{},0", exe_path.display());
     let loc_val = install_dir.display().to_string();
 
     for (name, kind, val) in [
-        ("DisplayName", "REG_SZ", "PulseMedia"),
+        ("DisplayName", "REG_SZ", "MoMoMedia"),
         ("DisplayVersion", "REG_SZ", "1.0.0"),
-        ("Publisher", "REG_SZ", "PulseMedia"),
+        ("Publisher", "REG_SZ", "MoMoMedia"),
         ("InstallLocation", "REG_SZ", &loc_val),
         ("DisplayIcon", "REG_SZ", &icon_val),
         ("UninstallString", "REG_SZ", &uninst_cmd),
@@ -239,17 +239,17 @@ fn register_uninstaller(install_dir: &Path, exe_path: &Path, uninst_path: &Path)
 
 fn run_uninstaller() {
     let Ok(exe) = env::current_exe() else {
-        info_box("Cannot locate the uninstaller.", "PulseMedia Uninstall");
+        info_box("Cannot locate the uninstaller.", "MoMoMedia Uninstall");
         return;
     };
     if !confirm_box(
-        "Close PulseMedia before continuing. Uninstall PulseMedia?",
-        "PulseMedia Uninstall",
+        "Close MoMoMedia before continuing. Uninstall MoMoMedia?",
+        "MoMoMedia Uninstall",
     ) {
         return;
     }
     let Some(windows) = env::var_os("SystemRoot") else {
-        info_box("Cannot locate Windows PowerShell.", "PulseMedia Uninstall");
+        info_box("Cannot locate Windows PowerShell.", "MoMoMedia Uninstall");
         return;
     };
 
@@ -258,8 +258,8 @@ fn run_uninstaller() {
     let powershell = PathBuf::from(windows).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
     let helper = Command::new(powershell)
         .current_dir(env::temp_dir())
-        .env("PULSE_UNINSTALL_EXE", exe)
-        .env("PULSE_UNINSTALL_PID", std::process::id().to_string())
+        .env("MOMO_UNINSTALL_EXE", exe)
+        .env("MOMO_UNINSTALL_PID", std::process::id().to_string())
         .args([
             "-NoProfile",
             "-NonInteractive",
@@ -267,10 +267,10 @@ fn run_uninstaller() {
             "Hidden",
             "-Command",
         ])
-        .arg(format!("{UNINSTALL_SCRIPT}\nInvoke-PulseUninstall"))
+        .arg(format!("{UNINSTALL_SCRIPT}\nInvoke-MoMoMediaUninstall"))
         .spawn();
     if helper.is_err() {
-        info_box("Could not start uninstall cleanup.", "PulseMedia Uninstall");
+        info_box("Could not start uninstall cleanup.", "MoMoMedia Uninstall");
     }
 }
 
@@ -369,7 +369,7 @@ fn installer_html(default_dir_json: &str) -> String {
       <path d="M20 44V20l12 14 12-14v24" fill="none" stroke="#f8fafc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
     <div>
-      <h1>PulseMedia Setup</h1>
+      <h1>MoMoMedia Setup</h1>
       <p>Audio &amp; Multi-Quality Video Player • Windows Installer</p>
     </div>
   </div>
@@ -382,11 +382,11 @@ fn installer_html(default_dir_json: &str) -> String {
     </div>
     <label class="chk"><input id="chkDesktop" type="checkbox" checked /> Create Desktop shortcut (M-in-O icon)</label>
     <label class="chk"><input id="chkStart" type="checkbox" checked /> Create Start Menu shortcuts &amp; Uninstaller</label>
-    <label class="chk"><input id="chkLaunch" type="checkbox" checked /> Launch PulseMedia after installation</label>
+    <label class="chk"><input id="chkLaunch" type="checkbox" checked /> Launch MoMoMedia after installation</label>
   </div>
 
   <div class="progress"><div class="bar" id="bar"></div></div>
-  <div class="status" id="status">Ready to install PulseMedia.</div>
+  <div class="status" id="status">Ready to install MoMoMedia.</div>
 
   <div class="foot">
     <button type="button" onclick="window.ipc.postMessage(JSON.stringify({{action:'close'}}))">Cancel</button>
@@ -403,7 +403,7 @@ fn installer_html(default_dir_json: &str) -> String {
       }}
       document.getElementById('installBtn').disabled = true;
       document.getElementById('bar').style.width = '55%';
-      document.getElementById('status').textContent = 'Installing PulseMedia...';
+      document.getElementById('status').textContent = 'Installing MoMoMedia...';
       window.ipc.postMessage(JSON.stringify({{
         action: 'install',
         dir: document.getElementById('dirInput').value,

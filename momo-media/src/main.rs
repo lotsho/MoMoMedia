@@ -61,7 +61,7 @@ fn main() {
 
     let event_loop = EventLoop::new();
     let mut win_builder = WindowBuilder::new()
-        .with_title("PulseMedia — Audio & Multi-Quality Video Player")
+        .with_title("MoMoMedia — Audio & Multi-Quality Video Player")
         .with_inner_size(tao::dpi::LogicalSize::new(1280.0, 820.0))
         .with_min_inner_size(tao::dpi::LogicalSize::new(900.0, 600.0));
 
@@ -154,14 +154,22 @@ fn open_search(url: &str) -> bool {
     }
 }
 
-fn favorites_path() -> std::io::Result<PathBuf> {
+fn favorites_path(app: &str) -> std::io::Result<PathBuf> {
     let root = dirs::data_local_dir()
         .ok_or_else(|| std::io::Error::other("Local application data unavailable"))?;
-    Ok(root.join("PulseMedia").join("favorites.json"))
+    Ok(root.join(app).join("favorites.json"))
 }
 
 fn load_favorites() -> std::io::Result<Vec<String>> {
-    match fs::read(favorites_path()?) {
+    // Read the previous application's list until MoMoMedia saves its own copy.
+    let current = favorites_path("MoMoMedia")?;
+    let bytes = match fs::read(current) {
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
+            fs::read(favorites_path("PulseMedia")?)
+        }
+        result => result,
+    };
+    match bytes {
         Ok(bytes) => Ok(serde_json::from_slice(&bytes)?),
         Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
         Err(err) => Err(err),
@@ -169,7 +177,7 @@ fn load_favorites() -> std::io::Result<Vec<String>> {
 }
 
 fn save_favorites(ids: &[String]) -> std::io::Result<()> {
-    let path = favorites_path()?;
+    let path = favorites_path("MoMoMedia")?;
     fs::create_dir_all(path.parent().unwrap())?;
     let temp = path.with_extension(format!("{}.tmp", std::process::id()));
     fs::write(&temp, serde_json::to_vec(ids)?)?;

@@ -1327,6 +1327,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "momo-installer"
+version = "1.0.0"
+dependencies = [
+ "dirs 6.0.0",
+ "flate2",
+ "rfd",
+ "serde",
+ "serde_json",
+ "tao",
+ "windows-sys 0.59.0",
+ "winresource",
+ "wry",
+]
+
+[[package]]
+name = "momo-media"
+version = "1.0.0"
+dependencies = [
+ "dirs 6.0.0",
+ "image",
+ "lofty",
+ "rfd",
+ "serde",
+ "serde_json",
+ "tao",
+ "tiny_http",
+ "walkdir 3.1.1",
+ "windows-sys 0.59.0",
+ "winresource",
+ "wry",
+]
+
+[[package]]
 name = "moxcms"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1821,39 +1854,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
 dependencies = [
  "unicode-ident",
-]
-
-[[package]]
-name = "pulse-installer"
-version = "1.0.0"
-dependencies = [
- "dirs 6.0.0",
- "flate2",
- "rfd",
- "serde",
- "serde_json",
- "tao",
- "windows-sys 0.59.0",
- "winresource",
- "wry",
-]
-
-[[package]]
-name = "pulse-media"
-version = "1.0.0"
-dependencies = [
- "dirs 6.0.0",
- "image",
- "lofty",
- "rfd",
- "serde",
- "serde_json",
- "tao",
- "tiny_http",
- "walkdir 3.1.1",
- "windows-sys 0.59.0",
- "winresource",
- "wry",
 ]
 
 [[package]]
