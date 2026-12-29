@@ -11,17 +11,14 @@ path = "src/main.rs"
 [dependencies]
 tao = "0.38"
 wry = "0.58"
-rodio = { version = "0.23", features = ["symphonia-aac", "symphonia-flac", "symphonia-isomp4", "symphonia-mp3", "symphonia-ogg", "symphonia-pcm", "symphonia-vorbis", "symphonia-wav"] }
-cpal = "0.18"
 lofty = "0.26"
 rfd = "0.18"
 walkdir = "3.1"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
-base64 = "0.22"
 tiny_http = "0.12"
 dirs = "6.0"
-image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+image = { version = "0.25", default-features = false, features = ["ico"] }
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",
@@ -32,5 +29,3 @@ windows-sys = { version = "0.59", features = [
 
 [build-dependencies]
 winresource = "0.1"
-ico = "0.6"
-image = { version = "0.25", default-features = false, features = ["png"] }
