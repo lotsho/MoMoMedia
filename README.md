@@ -18,6 +18,20 @@ MoMoMedia installs separately from PulseMedia. If MoMoMedia has no favorites
 file yet, it reads your PulseMedia favorites. Changes are saved only to
 MoMoMedia's own file.
 
+## Quran reader and recitations
+
+Open **Quran** to load the 114 Surahs from [UmmahAPI](https://ummahapi.com/api/docs).
+Search by Arabic or English name or number. Select a Surah to read it, then
+choose a reciter and press **استمع** to listen. The reader arrows change the
+text. The playback controls change the recording. Recitations use a separate
+queue, so automatic playback stays in the Quran.
+
+Internet access is required. An API key is optional. To use a personal key,
+set the Windows environment variable `UMMAH_API_KEY` before starting the
+player, or add `UMMAH_API_KEY=your_key` to an untracked `.env` in the project
+root when running from source. Restart the app after changing the key.
+The Rust client sends the key only to UmmahAPI.
+
 ## Building the Windows installer
 
 Run these commands from the repository root in order. Wait for the player build

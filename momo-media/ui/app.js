@@ -26,6 +26,10 @@
   const prevSurahBtn = document.getElementById("prevSurahBtn");
   const nextSurahBtn = document.getElementById("nextSurahBtn");
   const readerProgress = document.getElementById("readerProgress");
+  const quranReciter = document.getElementById("quranReciter");
+  const playSurahBtn = document.getElementById("playSurahBtn");
+  const quranMessage = document.getElementById("quranMessage");
+  const retryQuranBtn = document.getElementById("retryQuranBtn");
   const searchInput = document.getElementById("searchInput");
 
   // Right & Bottom Now-Playing UI
@@ -125,6 +129,8 @@
     selectedSurah: 1,
   };
 
+  // Browsing another view must not change what Next, Previous or Repeat plays.
+  let activeQueue = state.playlist;
   let audioCtx = null;
   let analyser = null;
   let sourceNode = null;
@@ -158,7 +164,7 @@
   }
 
   function getCurrentTrack() {
-    return state.playlist[state.currentIndex] || null;
+    return activeQueue[state.currentIndex] || null;
   }
 
   // ---------- Visualizer ----------
@@ -340,10 +346,17 @@
     favBtn.classList.toggle("active", state.favorites.has(track.id));
   }
 
-  function loadTrack(index, autoPlay = false) {
-    if (index < 0 || index >= state.playlist.length) return;
+  function loadTrack(index, autoPlay = false, queue = state.playlist) {
+    if (index < 0 || index >= queue.length) return;
+    activeQueue = queue;
     state.currentIndex = index;
-    const track = state.playlist[index];
+    const track = queue[index];
+    shuffleBtn.disabled = !!track.surah;
+    shuffleBtn.classList.toggle("active", !track.surah && state.shuffle);
+    if (track.surah) {
+      quranReciter.value = String(track.reciter);
+      selectSurah(track.surah);
+    }
 
     destroyHls();
     state.hlsFailed = false;
@@ -433,6 +446,7 @@
 
   function updatePlayUI() {
     const playing = !media.paused && !media.ended;
+    updateSurahButton();
     playPauseBtn.textContent = playing ? "⏸" : "▶";
     stagePlayBtn.textContent = playing ? "⏸ Pause" : "▶ Continue";
   }
@@ -460,41 +474,41 @@
       return;
     }
     initVisualizer();
-    if (state.hlsFailed || media.error) loadTrack(state.currentIndex, true);
+    if (state.hlsFailed || media.error) loadTrack(state.currentIndex, true, activeQueue);
     else if (media.paused || media.ended) playMedia();
     else media.pause();
   }
 
   function playNext(fromEnded = false) {
-    if (!state.playlist.length) return;
+    if (!activeQueue.length) return;
     if (fromEnded && state.repeat === "one") {
       media.currentTime = 0;
       playMedia();
       return;
     }
     let nextIdx;
-    if (state.shuffle && state.playlist.length > 1) {
+    if (state.shuffle && activeQueue === state.playlist && activeQueue.length > 1) {
       do {
-        nextIdx = Math.floor(Math.random() * state.playlist.length);
+        nextIdx = Math.floor(Math.random() * activeQueue.length);
       } while (nextIdx === state.currentIndex);
     } else {
       nextIdx = state.currentIndex + 1;
-      if (nextIdx >= state.playlist.length) {
+      if (nextIdx >= activeQueue.length) {
         if (fromEnded && state.repeat === "off") return;
         nextIdx = 0;
       }
     }
-    loadTrack(nextIdx, true);
+    loadTrack(nextIdx, true, activeQueue);
   }
 
   function playPrev() {
-    if (!state.playlist.length) return;
+    if (!activeQueue.length) return;
     if (media.currentTime > 3) {
       media.currentTime = 0;
       return;
     }
-    const prevIdx = (state.currentIndex - 1 + state.playlist.length) % state.playlist.length;
-    loadTrack(prevIdx, true);
+    const prevIdx = (state.currentIndex - 1 + activeQueue.length) % activeQueue.length;
+    loadTrack(prevIdx, true, activeQueue);
   }
 
   // ---------- Rendering ----------
@@ -523,7 +537,8 @@
 
     rows.forEach(({ item, idx }, pos) => {
       const row = document.createElement("div");
-      row.className = `track-row${idx === state.currentIndex ? " active" : ""}`;
+      const current = item === getCurrentTrack();
+      row.className = `track-row${current ? " active" : ""}`;
       row.setAttribute("role", "listitem");
 
       const thumbHtml = item.cover
@@ -536,7 +551,7 @@
         <div class="row-title">${escapeHtml(item.title)}</div>
         <div class="row-artist">${escapeHtml(item.artist || item.sourceLabel || "Local Media")}</div>
         <div class="row-dur">${escapeHtml(item.duration || item.badge || "")}</div>
-        <div class="row-play-dot">${idx === state.currentIndex ? "⏸" : "▶"}</div>
+        <div class="row-play-dot">${current && !media.paused ? "⏸" : "▶"}</div>
       `;
       row.addEventListener("click", () => loadTrack(idx, true));
       playlistList.appendChild(row);
@@ -545,10 +560,11 @@
 
   function renderNextUp() {
     nextUpList.innerHTML = "";
-    if (state.playlist.length <= 1) return;
-    for (let offset = 1; offset <= Math.min(4, state.playlist.length - 1); offset++) {
-      const idx = (state.currentIndex + offset) % state.playlist.length;
-      const item = state.playlist[idx];
+    const queue = activeQueue;
+    if (queue.length <= 1) return;
+    for (let offset = 1; offset <= Math.min(4, queue.length - 1); offset++) {
+      const idx = (state.currentIndex + offset) % queue.length;
+      const item = queue[idx];
       const el = document.createElement("div");
       el.className = "next-item";
       el.innerHTML = `
@@ -558,7 +574,7 @@
           <span>${escapeHtml(item.artist || item.sourceLabel || "")}</span>
         </div>
       `;
-      el.addEventListener("click", () => loadTrack(idx, true));
+      el.addEventListener("click", () => loadTrack(idx, true, queue));
       nextUpList.appendChild(el);
     }
   }
@@ -710,6 +726,10 @@
       4: "File unavailable or format unsupported. Check the source.",
     };
     updatePlayUI();
+    if (getCurrentTrack()?.surah && media.error.code !== 1) {
+      showToast("تعذّر تشغيل التلاوة. أعد المحاولة أو اختر قارئًا آخر.");
+      return;
+    }
     if (media.error.code !== 1) showToast(messages[media.error.code] || "Playback failed");
   });
   media.addEventListener("play", () => { initVisualizer(); updatePlayUI(); renderPlaylist(); });
@@ -817,84 +837,197 @@
     }
   });
 
-  // ---------- Quran Reader UI ----------
-  // UI preview data only. Quran API integration is intentionally kept separate.
-  const surahs = [
-    { number: 1, name: "الفاتحة", english: "Al-Fatihah", type: "مكية", verses: 7 },
-    { number: 2, name: "البقرة", english: "Al-Baqarah", type: "مدنية", verses: 286 },
-    { number: 3, name: "آل عمران", english: "Ali 'Imran", type: "مدنية", verses: 200 },
-    { number: 4, name: "النساء", english: "An-Nisa", type: "مدنية", verses: 176 },
-    { number: 5, name: "المائدة", english: "Al-Ma'idah", type: "مدنية", verses: 120 },
-    { number: 6, name: "الأنعام", english: "Al-An'am", type: "مكية", verses: 165 },
-    { number: 7, name: "الأعراف", english: "Al-A'raf", type: "مكية", verses: 206 },
-    { number: 8, name: "الأنفال", english: "Al-Anfal", type: "مدنية", verses: 75 },
-    { number: 9, name: "التوبة", english: "At-Tawbah", type: "مدنية", verses: 129 },
-    { number: 10, name: "يونس", english: "Yunus", type: "مكية", verses: 109 }
-  ];
+  // ---------- Quran Reader ----------
+  let surahs = [];
+  let reciters = [];
+  let loadingQuran = false;
+  let verseRequest = null;
+  let displayedSurah = null;
 
-  const alFatihah = [
-    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
-    "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ",
-    "الرَّحْمَٰنِ الرَّحِيمِ",
-    "مَالِكِ يَوْمِ الدِّينِ",
-    "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ",
-    "اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ",
-    "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ"
-  ];
+  async function quranData(endpoint, signal) {
+    const response = await fetch(`/api/quran/${endpoint}`, { signal });
+    if (!response.ok) {
+      const message = {
+        401: "تحقق من مفتاح UmmahAPI أو استخدم الخدمة بدون مفتاح.",
+        403: "تعذّر الوصول إلى UmmahAPI. تحقق من صلاحية المفتاح.",
+        429: "تم بلوغ حد الطلبات. يرجى المحاولة لاحقًا.",
+      };
+      throw new Error(message[response.status] || "تعذّر الاتصال بخدمة القرآن. تحقق من اتصالك بالإنترنت.");
+    }
+    const data = await response.json();
+    if (!Array.isArray(data) || !data.length) throw new Error("لم تتوفر بيانات القرآن.");
+    if (endpoint === "surahs" && (data.length !== 114 || data.some(s =>
+      !Number.isInteger(s.number) || !s.name_arabic || !s.name_english))) {
+      throw new Error("قائمة السور غير مكتملة.");
+    }
+    if (endpoint === "reciters" && data.some(r => !Number.isInteger(r.id) || !r.name)) {
+      throw new Error("تعذّر قراءة قائمة القرّاء.");
+    }
+    return data;
+  }
+
+  function showQuranStatus(text, retry = false) {
+    quranMessage.textContent = text;
+    quranMessage.parentElement.hidden = !text;
+    retryQuranBtn.hidden = !retry;
+  }
+
+  async function loadQuran() {
+    if (loadingQuran || (surahs.length && reciters.length)) return;
+    loadingQuran = true;
+    showQuranStatus("جارٍ تحميل السور والقرّاء…");
+    const [chapters, readers] = await Promise.allSettled([
+      surahs.length ? surahs : quranData("surahs"),
+      reciters.length ? reciters : quranData("reciters"),
+    ]);
+    loadingQuran = false;
+    if (readers.status === "fulfilled" && !reciters.length) {
+      reciters = readers.value;
+      quranReciter.replaceChildren(...reciters.map(r =>
+        new Option(`${r.name_arabic || r.name} — ${r.style}`, String(r.id))
+      ));
+      quranReciter.disabled = false;
+    }
+    if (chapters.status === "fulfilled" && !surahs.length) {
+      surahs = chapters.value.sort((a, b) => a.number - b.number);
+      renderSurahList();
+      selectSurah(state.selectedSurah);
+    }
+    if (chapters.status === "rejected") {
+      ayahList.textContent = "";
+      showQuranStatus(chapters.reason.message, true);
+    } else if (readers.status === "rejected") {
+      showQuranStatus("تعذّر تحميل القرّاء. " + readers.reason.message, true);
+    } else {
+      showQuranStatus("");
+    }
+    updateSurahButton();
+  }
+
+  function normalizeSurah(value) {
+    return value.toLowerCase().normalize("NFD")
+      .replace(/[\u064b-\u065f\u0670ـ]/g, "")
+      .replace(/ٱ/g, "ا")
+      .replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x660))
+      .replace(/[\s'’-]/g, "");
+  }
 
   function renderSurahList() {
-    const query = (quranSearchInput?.value || "").trim().toLowerCase();
+    const query = normalizeSurah(quranSearchInput.value);
     const filtered = surahs.filter(s =>
-      s.name.includes(query) || s.english.toLowerCase().includes(query) || String(s.number) === query
+      String(s.number) === query || normalizeSurah(s.name_arabic).includes(query) ||
+      normalizeSurah(s.name_english).includes(query)
     );
     surahCount.textContent = filtered.length;
-    surahList.innerHTML = "";
-    filtered.forEach(surah => {
+    surahList.replaceChildren();
+    for (const surah of filtered) {
       const button = document.createElement("button");
       button.type = "button";
-      button.className = `surah-item${surah.number === state.selectedSurah ? " active" : ""}`;
+      button.className = "surah-item";
+      button.dataset.number = surah.number;
       button.setAttribute("role", "option");
-      button.setAttribute("aria-selected", String(surah.number === state.selectedSurah));
       button.innerHTML = `
-        <span class="surah-number">${surah.number}</span>
-        <span class="surah-item-text"><strong>${escapeHtml(surah.name)}</strong><small>${escapeHtml(surah.english)} • ${surah.verses} آية</small></span>
-        <span class="surah-item-ar">${surah.type === "مكية" ? "م" : "د"}</span>`;
+        <span class="surah-number">${Number(surah.number)}</span>
+        <span class="surah-item-text"><strong>${escapeHtml(surah.name_arabic)}</strong><small>${escapeHtml(surah.name_english)} • ${Number(surah.verses_count)} آية</small></span>
+        <span class="surah-item-ar">${surah.revelation_place === "makkah" ? "م" : "د"}</span>`;
       button.addEventListener("click", () => selectSurah(surah.number));
       surahList.appendChild(button);
-    });
+    }
     if (!filtered.length) {
       surahList.innerHTML = '<div class="quran-empty">لا توجد سورة مطابقة للبحث</div>';
     }
+    highlightSurah();
   }
 
-  function selectSurah(number) {
+  function highlightSurah() {
+    for (const button of surahList.querySelectorAll(".surah-item")) {
+      const selected = Number(button.dataset.number) === state.selectedSurah;
+      button.classList.toggle("active", selected);
+      button.setAttribute("aria-selected", String(selected));
+    }
+  }
+
+  async function selectSurah(number) {
     const surah = surahs.find(item => item.number === number);
     if (!surah) return;
     state.selectedSurah = number;
-    selectedSurahName.textContent = surah.name;
+    selectedSurahName.textContent = surah.name_arabic;
     selectedSurahNumber.textContent = `السورة ${number}`;
-    selectedSurahMeta.textContent = `${surah.type} • ${surah.verses} آية`;
-    readerProgress.textContent = `${number} / ١١٤`;
-    renderSurahList();
-
-    if (number === 1) {
-      ayahList.innerHTML = alFatihah.map((ayah, index) =>
-        `<span class="ayah">${escapeHtml(ayah)}<span class="ayah-number">${index + 1}</span></span>`
-      ).join(" ");
-    } else {
-      ayahList.innerHTML = `<div class="quran-empty">واجهة القراءة جاهزة.<br>سيتم تحميل آيات سورة ${escapeHtml(surah.name)} عند ربط خدمة القرآن.</div>`;
-    }
+    const type = surah.revelation_place === "makkah" ? "مكية" : "مدنية";
+    selectedSurahMeta.textContent = `${type} • ${surah.verses_count} آية`;
+    readerProgress.textContent = `${number} / ${surahs.length}`;
+    document.querySelector(".reader-bismillah").hidden = !surah.bismillah_pre;
     prevSurahBtn.disabled = number === 1;
-    nextSurahBtn.disabled = number === 10;
-    prevSurahBtn.style.opacity = number === 1 ? ".45" : "1";
-    nextSurahBtn.style.opacity = number === 10 ? ".45" : "1";
+    nextSurahBtn.disabled = number === surahs.length;
+    highlightSurah();
+    updateSurahButton();
+    if (displayedSurah === number) return;
+    displayedSurah = null;
+    verseRequest?.abort();
+    const controller = new AbortController();
+    verseRequest = controller;
+    ayahList.textContent = "جارٍ تحميل الآيات…";
+    ayahList.scrollTop = 0;
+    try {
+      const verses = await quranData(`surah?surah=${number}`, controller.signal);
+      if (controller.signal.aborted) return;
+      const fragment = document.createDocumentFragment();
+      for (const verse of verses) {
+        const span = document.createElement("span");
+        span.className = "ayah";
+        span.textContent = verse.arabic;
+        const marker = document.createElement("span");
+        marker.className = "ayah-number";
+        marker.textContent = verse.ayah;
+        span.appendChild(marker);
+        fragment.append(span, " ");
+      }
+      ayahList.replaceChildren(fragment);
+      displayedSurah = number;
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      const retry = document.createElement("button");
+      retry.className = "quran-nav-btn";
+      retry.textContent = "إعادة المحاولة";
+      retry.onclick = () => selectSurah(number);
+      ayahList.replaceChildren(error.message + " ", retry);
+    }
   }
 
-  quranSearchInput?.addEventListener("input", renderSurahList);
-  prevSurahBtn?.addEventListener("click", () => selectSurah(Math.max(1, state.selectedSurah - 1)));
-  nextSurahBtn?.addEventListener("click", () => selectSurah(Math.min(10, state.selectedSurah + 1)));
-  renderSurahList();
-  selectSurah(1);
+  function selectedRecitationIsCurrent() {
+    const track = getCurrentTrack();
+    return track?.surah === state.selectedSurah && track.reciter === Number(quranReciter.value);
+  }
+
+  function updateSurahButton() {
+    playSurahBtn.disabled = !surahs.length || !reciters.length;
+    playSurahBtn.textContent = selectedRecitationIsCurrent() && !media.paused && !media.ended
+      ? "⏸ إيقاف مؤقت" : "▶ استمع";
+  }
+
+  playSurahBtn.addEventListener("click", () => {
+    if (selectedRecitationIsCurrent()) return togglePlay();
+    const reciter = reciters.find(r => r.id === Number(quranReciter.value));
+    if (!reciter) return;
+    const queue = surahs.map(s => ({
+      id: `quran-${reciter.id}-${s.number}`,
+      title: s.name_arabic,
+      artist: reciter.name_arabic || reciter.name,
+      kind: "audio",
+      streamType: "single",
+      sourceLabel: "القرآن الكريم",
+      src: `/api/quran/stream?surah=${s.number}&reciter=${reciter.id}`,
+      surah: s.number,
+      reciter: reciter.id,
+    }));
+    loadTrack(queue.findIndex(t => t.surah === state.selectedSurah), true, queue);
+  });
+
+  retryQuranBtn.addEventListener("click", loadQuran);
+  quranReciter.addEventListener("change", updateSurahButton);
+  quranSearchInput.addEventListener("input", renderSurahList);
+  prevSurahBtn.addEventListener("click", () => selectSurah(state.selectedSurah - 1));
+  nextSurahBtn.addEventListener("click", () => selectSurah(state.selectedSurah + 1));
 
   // Navigation & Filters
   document.querySelectorAll(".nav-item[data-view]").forEach((btn) => {
@@ -915,8 +1048,7 @@
       viewHeading.textContent = btn.textContent.trim();
       if (view === "search") searchInput.focus();
       if (isQuran) {
-        renderSurahList();
-        selectSurah(state.selectedSurah);
+        loadQuran();
       } else {
         renderPlaylist();
       }

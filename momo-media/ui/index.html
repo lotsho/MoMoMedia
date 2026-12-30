@@ -156,16 +156,23 @@
           <div class="quran-toolbar">
             <label class="quran-search">
               <span>⌕</span>
-              <input id="quranSearchInput" type="search" placeholder="ابحث عن سورة..." autocomplete="off" />
+              <input id="quranSearchInput" type="search" dir="auto" placeholder="ابحث عن سورة..." aria-label="ابحث عن سورة" autocomplete="off" />
             </label>
-            <div class="quran-toolbar-note"><span class="quran-live-dot"></span> وضع القراءة</div>
+            <select class="quran-reciter" id="quranReciter" aria-label="اختر القارئ" dir="rtl" disabled>
+              <option>اختر القارئ</option>
+            </select>
+            <button class="quran-nav-btn" id="playSurahBtn" type="button" disabled>▶ استمع</button>
+          </div>
+          <div class="quran-status" dir="rtl" role="status" hidden>
+            <span id="quranMessage"></span>
+            <button class="quran-nav-btn" id="retryQuranBtn" type="button" hidden>إعادة المحاولة</button>
           </div>
 
           <div class="quran-layout">
             <aside class="surah-panel">
               <div class="quran-panel-title">
                 <div><strong>السور</strong><small>اختر سورة للقراءة</small></div>
-                <span id="surahCount">5</span>
+                <span id="surahCount">0</span>
               </div>
               <div class="surah-list" id="surahList" role="listbox" aria-label="قائمة السور"></div>
             </aside>
@@ -173,14 +180,14 @@
             <section class="quran-reader" aria-label="محتوى السورة">
               <div class="reader-topline">
                 <span class="reader-label">مصحف MoMoMedia</span>
-                <span class="reader-bismillah">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</span>
+                <span class="reader-bismillah" hidden>بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</span>
               </div>
               <div class="surah-title-card">
                 <div class="surah-title-ornament">۞</div>
                 <div>
-                  <span id="selectedSurahNumber">السورة ١</span>
-                  <h3 id="selectedSurahName">الفاتحة</h3>
-                  <p id="selectedSurahMeta">مكية • ٧ آيات</p>
+                  <span id="selectedSurahNumber"></span>
+                  <h3 id="selectedSurahName"></h3>
+                  <p id="selectedSurahMeta"></p>
                 </div>
                 <div class="surah-title-ornament">۞</div>
               </div>
@@ -188,9 +195,9 @@
                 <div class="quran-loading">جاري تجهيز آيات السورة...</div>
               </div>
               <div class="quran-reader-footer">
-                <button class="quran-nav-btn" id="prevSurahBtn" type="button">السورة السابقة</button>
-                <span id="readerProgress">١ / ١١٤</span>
-                <button class="quran-nav-btn" id="nextSurahBtn" type="button">السورة التالية</button>
+                <button class="quran-nav-btn" id="prevSurahBtn" type="button" disabled>السورة السابقة</button>
+                <span id="readerProgress"></span>
+                <button class="quran-nav-btn" id="nextSurahBtn" type="button" disabled>السورة التالية</button>
               </div>
             </section>
           </div>
