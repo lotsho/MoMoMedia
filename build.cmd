@@ -23,7 +23,7 @@ if not errorlevel 1 goto :failed
 set "CARGO_TARGET_DIR=%CD%\target\private"
 echo PRIVATE BUILD - The player and installer will contain your Gemini key.
 echo [1/2] Building private MoMoMedia.exe
-"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File "%~dp0build.ps1" -PrivatePlayer
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy RemoteSigned -File "%~dp0build.ps1" -PrivatePlayer
 if errorlevel 1 goto :failed
 goto :installer
 
