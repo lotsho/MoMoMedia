@@ -453,8 +453,12 @@
 
   function updatePlayUI() {
     const playing = isPlaybackActive();
-    updateSurahButton();
-    playPauseBtn.textContent = playing ? "⏸" : "▶";
+    const inReader = state.view === "quran";
+    const recitationPlaying = selectedRecitationIsCurrent() && playing;
+    playSurahBtn.disabled = !surahs.length || !reciters.length;
+    playSurahBtn.textContent = recitationPlaying ? "⏸ إيقاف مؤقت" : "▶ استمع";
+    playPauseBtn.disabled = inReader && playSurahBtn.disabled;
+    playPauseBtn.textContent = (inReader ? recitationPlaying : playing) ? "⏸" : "▶";
     stagePlayBtn.textContent = playing ? "⏸ Pause" : "▶ Continue";
   }
 
@@ -474,6 +478,11 @@
   }
 
   function togglePlay() {
+    // The reader can be showing a different Surah or reciter from the active queue.
+    if (state.view === "quran" && !selectedRecitationIsCurrent()) {
+      if (!playSurahBtn.disabled) startRecitation();
+      return;
+    }
     const track = getCurrentTrack();
     if (!track) return;
     if (track.streamType === "youtube") {
@@ -1040,7 +1049,7 @@
     } else {
       showQuranStatus("");
     }
-    updateSurahButton();
+    updatePlayUI();
   }
 
   function normalizeSurah(value) {
@@ -1069,7 +1078,7 @@
         <span class="surah-number">${Number(surah.number)}</span>
         <span class="surah-item-text"><strong>${escapeHtml(surah.name_arabic)}</strong><small>${escapeHtml(surah.name_english)} • ${Number(surah.verses_count)} آية</small></span>
         <span class="surah-item-ar">${surah.revelation_place === "makkah" ? "م" : "د"}</span>`;
-      button.addEventListener("click", () => selectSurah(surah.number));
+      button.addEventListener("click", () => startRecitation(1, surah.number));
       surahList.appendChild(button);
     }
     if (!filtered.length) {
@@ -1099,7 +1108,7 @@
     prevSurahBtn.disabled = number === 1;
     nextSurahBtn.disabled = number === surahs.length;
     highlightSurah();
-    updateSurahButton();
+    updatePlayUI();
     updateVerseHighlight();
     if (displayedSurah === number) return;
     displayedSurah = null;
@@ -1144,15 +1153,10 @@
     return track?.surah === state.selectedSurah && track.reciter === Number(quranReciter.value);
   }
 
-  function updateSurahButton() {
-    playSurahBtn.disabled = !surahs.length || !reciters.length;
-    playSurahBtn.textContent = selectedRecitationIsCurrent() && isPlaybackActive()
-      ? "⏸ إيقاف مؤقت" : "▶ استمع";
-  }
-
-  function startRecitation(startAyah = 1) {
+  function startRecitation(startAyah = 1, surahNumber = state.selectedSurah) {
     const reciter = reciters.find(r => r.id === Number(quranReciter.value));
-    if (!reciter) return;
+    // Keep the text available if only the reciters request failed.
+    if (!reciter) return selectSurah(surahNumber);
     const queue = surahs.map(s => ({
       id: `quran-${reciter.id}-${s.number}`,
       title: s.name_arabic,
@@ -1166,13 +1170,10 @@
       reciter: reciter.id,
     }));
     initVisualizer();
-    loadTrack(queue.findIndex(t => t.surah === state.selectedSurah), true, queue, startAyah);
+    loadTrack(queue.findIndex(t => t.surah === surahNumber), true, queue, startAyah);
   }
 
-  playSurahBtn.addEventListener("click", () => {
-    if (selectedRecitationIsCurrent()) togglePlay();
-    else startRecitation();
-  });
+  playSurahBtn.addEventListener("click", togglePlay);
   ayahList.addEventListener("click", (event) => {
     const verse = event.target.closest("[data-ayah]");
     if (!verse || !reciters.length || window.getSelection()?.toString()) return;
@@ -1196,7 +1197,7 @@
 
   retryQuranBtn.addEventListener("click", loadQuran);
   quranReciter.addEventListener("change", () => {
-    updateSurahButton();
+    updatePlayUI();
     updateVerseHighlight(true);
   });
   quranSearchInput.addEventListener("input", renderSurahList);
@@ -1217,6 +1218,7 @@
       settingsPanel.hidden = view !== "settings";
       quranView.hidden = view !== "quran";
       const isQuran = view === "quran";
+      updatePlayUI();
       document.querySelector(".view-header").hidden = isQuran;
       document.querySelector(".track-list-wrap").hidden = isQuran || view === "settings";
       viewHeading.textContent = btn.textContent.trim();

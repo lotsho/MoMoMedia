@@ -21,9 +21,10 @@ MoMoMedia's own file.
 ## Quran reader and recitations
 
 Open **Quran** to load the 114 Surahs from [UmmahAPI](https://ummahapi.com/api/docs).
-Search by Arabic or English name or number. Select a Surah to read it, then
-choose a reciter and press **استمع** to listen. The reader arrows change the
-text. The playback controls change the recording. Recitations use a separate
+Search by Arabic or English name or number. Click a Surah in the sidebar to
+play it with the selected reciter. The reader arrows let you browse without
+starting audio. In the Quran view, **استمع**, the main Play button, and Space
+play or pause the displayed Surah with the selected reciter. Recitations use a separate
 queue, so automatic playback stays in the Quran.
 
 **مزامنة الآيات** highlights the current Ayah and scrolls the reader as the
