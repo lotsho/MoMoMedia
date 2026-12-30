@@ -1,0 +1,22 @@
+<resources>
+    <color name="bg_deep">#080C15</color>
+    <color name="bg_top">#0F192E</color>
+    <color name="surface">#111827</color>
+    <color name="surface_elevated">#172235</color>
+    <color name="surface_input">#0C1220</color>
+    <color name="dock">#0E1525</color>
+    <color name="border">#223047</color>
+    <color name="border_strong">#314563</color>
+    <color name="cyan">#22D3EE</color>
+    <color name="cyan_dark">#0891B2</color>
+    <color name="indigo">#6366F1</color>
+    <color name="violet">#818CF8</color>
+    <color name="gold">#F2D48C</color>
+    <color name="gold_border">#4F4126</color>
+    <color name="gold_bg">#221E15</color>
+    <color name="ink">#F8FAFC</color>
+    <color name="ink_secondary">#CBD5E1</color>
+    <color name="muted">#7E93B0</color>
+    <color name="success">#34D399</color>
+    <color name="danger">#F87171</color>
+</resources>

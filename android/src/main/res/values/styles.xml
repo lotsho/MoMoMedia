@@ -1,11 +1,26 @@
 <resources>
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:windowBackground">#0B1020</item>
-        <item name="android:colorAccent">#53E0D3</item>
-        <item name="android:navigationBarColor">#0B1020</item>
-        <item name="android:statusBarColor">#0B1020</item>
-        <item name="android:fontFamily">sans</item>
-        <item name="android:colorBackground">#111C31</item>
+        <item name="android:windowBackground">@color/bg_deep</item>
+        <item name="android:colorPrimary">@color/cyan</item>
+        <item name="android:colorPrimaryDark">@color/bg_deep</item>
+        <item name="android:colorAccent">@color/cyan</item>
+        <item name="android:colorBackground">@color/surface</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/muted</item>
+        <item name="android:navigationBarColor">@color/bg_deep</item>
+        <item name="android:statusBarColor">@color/bg_top</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorControlHighlight">#3322D3EE</item>
+        <item name="android:dialogTheme">@style/AppDialogTheme</item>
+        <item name="android:alertDialogTheme">@style/AppDialogTheme</item>
+    </style>
+
+    <style name="AppDialogTheme" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorAccent">@color/cyan</item>
+        <item name="android:colorPrimary">@color/cyan</item>
+        <item name="android:textColorPrimary">@color/ink</item>
+        <item name="android:textColorSecondary">@color/muted</item>
     </style>
 </resources>
