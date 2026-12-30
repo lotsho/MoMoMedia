@@ -16,9 +16,10 @@ use tao::window::{Icon, WindowBuilder};
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 use walkdir::WalkDir;
 use wry::WebViewBuilder;
-
+use std::env;
 #[cfg(test)]
 mod tests;
+mod quran;
 
 const INDEX_HTML: &[u8] = include_bytes!("../ui/index.html");
 const STYLES_CSS: &[u8] = include_bytes!("../ui/styles.css");
@@ -42,6 +43,15 @@ struct MediaItem {
 }
 
 fn main() {
+
+    dotenvy::dotenv().ok();
+    let quran_api = match quran::QuranApi::new() {
+    Ok(api) => api,
+    Err(error) => {
+        eprintln!("Quran API initialization failed: {error}");
+        return;
+    }
+};
     let picked_paths: Arc<Mutex<HashSet<PathBuf>>> = Arc::new(Mutex::new(HashSet::new()));
     let server = Server::http("127.0.0.1:0").expect("Failed to start local HTTP server");
     let port = server
@@ -684,3 +694,8 @@ fn percent_decode(input: &str) -> String {
     }
     String::from_utf8_lossy(&out).into_owned()
 }
+
+
+
+
+

@@ -1,3 +1,4 @@
+
 [package]
 name = "momo-media"
 version.workspace = true
@@ -9,16 +10,22 @@ name = "MoMoMedia"
 path = "src/main.rs"
 
 [dependencies]
+reqwest = { version = "0.12", features = ["json"] }
+dotenvy = "0.15"
+
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
 tao = "0.38"
 wry = "0.58"
 lofty = "0.26"
 rfd = "0.18"
 walkdir = "3.1"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = "1.0"
 tiny_http = "0.12"
 dirs = "6.0"
+
 image = { version = "0.25", default-features = false, features = ["ico"] }
+
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_Graphics_Dwm",

@@ -15,6 +15,17 @@
   const viewHeading = document.getElementById("viewHeading");
   const viewSubheading = document.getElementById("viewSubheading");
   const settingsPanel = document.getElementById("settingsPanel");
+  const quranView = document.getElementById("quranView");
+  const quranSearchInput = document.getElementById("quranSearchInput");
+  const surahList = document.getElementById("surahList");
+  const ayahList = document.getElementById("ayahList");
+  const selectedSurahName = document.getElementById("selectedSurahName");
+  const selectedSurahNumber = document.getElementById("selectedSurahNumber");
+  const selectedSurahMeta = document.getElementById("selectedSurahMeta");
+  const surahCount = document.getElementById("surahCount");
+  const prevSurahBtn = document.getElementById("prevSurahBtn");
+  const nextSurahBtn = document.getElementById("nextSurahBtn");
+  const readerProgress = document.getElementById("readerProgress");
   const searchInput = document.getElementById("searchInput");
 
   // Right & Bottom Now-Playing UI
@@ -111,6 +122,7 @@
     vizMode: "bars",
     importTab: "youtube",
     isSeeking: false,
+    selectedSurah: 1,
   };
 
   let audioCtx = null;
@@ -805,6 +817,85 @@
     }
   });
 
+  // ---------- Quran Reader UI ----------
+  // UI preview data only. Quran API integration is intentionally kept separate.
+  const surahs = [
+    { number: 1, name: "الفاتحة", english: "Al-Fatihah", type: "مكية", verses: 7 },
+    { number: 2, name: "البقرة", english: "Al-Baqarah", type: "مدنية", verses: 286 },
+    { number: 3, name: "آل عمران", english: "Ali 'Imran", type: "مدنية", verses: 200 },
+    { number: 4, name: "النساء", english: "An-Nisa", type: "مدنية", verses: 176 },
+    { number: 5, name: "المائدة", english: "Al-Ma'idah", type: "مدنية", verses: 120 },
+    { number: 6, name: "الأنعام", english: "Al-An'am", type: "مكية", verses: 165 },
+    { number: 7, name: "الأعراف", english: "Al-A'raf", type: "مكية", verses: 206 },
+    { number: 8, name: "الأنفال", english: "Al-Anfal", type: "مدنية", verses: 75 },
+    { number: 9, name: "التوبة", english: "At-Tawbah", type: "مدنية", verses: 129 },
+    { number: 10, name: "يونس", english: "Yunus", type: "مكية", verses: 109 }
+  ];
+
+  const alFatihah = [
+    "بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ",
+    "الْحَمْدُ لِلَّهِ رَبِّ الْعَالَمِينَ",
+    "الرَّحْمَٰنِ الرَّحِيمِ",
+    "مَالِكِ يَوْمِ الدِّينِ",
+    "إِيَّاكَ نَعْبُدُ وَإِيَّاكَ نَسْتَعِينُ",
+    "اهْدِنَا الصِّرَاطَ الْمُسْتَقِيمَ",
+    "صِرَاطَ الَّذِينَ أَنْعَمْتَ عَلَيْهِمْ غَيْرِ الْمَغْضُوبِ عَلَيْهِمْ وَلَا الضَّالِّينَ"
+  ];
+
+  function renderSurahList() {
+    const query = (quranSearchInput?.value || "").trim().toLowerCase();
+    const filtered = surahs.filter(s =>
+      s.name.includes(query) || s.english.toLowerCase().includes(query) || String(s.number) === query
+    );
+    surahCount.textContent = filtered.length;
+    surahList.innerHTML = "";
+    filtered.forEach(surah => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = `surah-item${surah.number === state.selectedSurah ? " active" : ""}`;
+      button.setAttribute("role", "option");
+      button.setAttribute("aria-selected", String(surah.number === state.selectedSurah));
+      button.innerHTML = `
+        <span class="surah-number">${surah.number}</span>
+        <span class="surah-item-text"><strong>${escapeHtml(surah.name)}</strong><small>${escapeHtml(surah.english)} • ${surah.verses} آية</small></span>
+        <span class="surah-item-ar">${surah.type === "مكية" ? "م" : "د"}</span>`;
+      button.addEventListener("click", () => selectSurah(surah.number));
+      surahList.appendChild(button);
+    });
+    if (!filtered.length) {
+      surahList.innerHTML = '<div class="quran-empty">لا توجد سورة مطابقة للبحث</div>';
+    }
+  }
+
+  function selectSurah(number) {
+    const surah = surahs.find(item => item.number === number);
+    if (!surah) return;
+    state.selectedSurah = number;
+    selectedSurahName.textContent = surah.name;
+    selectedSurahNumber.textContent = `السورة ${number}`;
+    selectedSurahMeta.textContent = `${surah.type} • ${surah.verses} آية`;
+    readerProgress.textContent = `${number} / ١١٤`;
+    renderSurahList();
+
+    if (number === 1) {
+      ayahList.innerHTML = alFatihah.map((ayah, index) =>
+        `<span class="ayah">${escapeHtml(ayah)}<span class="ayah-number">${index + 1}</span></span>`
+      ).join(" ");
+    } else {
+      ayahList.innerHTML = `<div class="quran-empty">واجهة القراءة جاهزة.<br>سيتم تحميل آيات سورة ${escapeHtml(surah.name)} عند ربط خدمة القرآن.</div>`;
+    }
+    prevSurahBtn.disabled = number === 1;
+    nextSurahBtn.disabled = number === 10;
+    prevSurahBtn.style.opacity = number === 1 ? ".45" : "1";
+    nextSurahBtn.style.opacity = number === 10 ? ".45" : "1";
+  }
+
+  quranSearchInput?.addEventListener("input", renderSurahList);
+  prevSurahBtn?.addEventListener("click", () => selectSurah(Math.max(1, state.selectedSurah - 1)));
+  nextSurahBtn?.addEventListener("click", () => selectSurah(Math.min(10, state.selectedSurah + 1)));
+  renderSurahList();
+  selectSurah(1);
+
   // Navigation & Filters
   document.querySelectorAll(".nav-item[data-view]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -817,9 +908,18 @@
       btn.classList.add("active");
       state.view = view;
       settingsPanel.hidden = view !== "settings";
+      quranView.hidden = view !== "quran";
+      const isQuran = view === "quran";
+      document.querySelector(".view-header").hidden = isQuran;
+      document.querySelector(".track-list-wrap").hidden = isQuran || view === "settings";
       viewHeading.textContent = btn.textContent.trim();
       if (view === "search") searchInput.focus();
-      renderPlaylist();
+      if (isQuran) {
+        renderSurahList();
+        selectSurah(state.selectedSurah);
+      } else {
+        renderPlaylist();
+      }
     });
   });
 

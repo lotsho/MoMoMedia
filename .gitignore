@@ -3,3 +3,4 @@
 /installer/target/
 *.res
 *.log
+.env
