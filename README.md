@@ -26,6 +26,13 @@ choose a reciter and press **استمع** to listen. The reader arrows change th
 text. The playback controls change the recording. Recitations use a separate
 queue, so automatic playback stays in the Quran.
 
+**مزامنة الآيات** highlights the current Ayah and scrolls the reader as the
+recitation advances. Click an Ayah to start there. In this mode the seek bar
+shows time within the current Ayah. The player preloads one verse ahead.
+Turning sync off restarts the Surah as a continuous recording with full-length
+seeking. When the selected reciter has no verse recordings for a Surah, the
+player uses the continuous recording and displays a notice.
+
 Internet access is required. An API key is optional. To use a personal key,
 set the Windows environment variable `UMMAH_API_KEY` before starting the
 player, or add `UMMAH_API_KEY=your_key` to an untracked `.env` in the project

@@ -28,6 +28,8 @@
   const readerProgress = document.getElementById("readerProgress");
   const quranReciter = document.getElementById("quranReciter");
   const playSurahBtn = document.getElementById("playSurahBtn");
+  const syncAyahs = document.getElementById("syncAyahs");
+  const ayahStatus = document.getElementById("ayahStatus");
   const quranMessage = document.getElementById("quranMessage");
   const retryQuranBtn = document.getElementById("retryQuranBtn");
   const searchInput = document.getElementById("searchInput");
@@ -346,8 +348,9 @@
     favBtn.classList.toggle("active", state.favorites.has(track.id));
   }
 
-  function loadTrack(index, autoPlay = false, queue = state.playlist) {
+  function loadTrack(index, autoPlay = false, queue = state.playlist, startAyah = 1) {
     if (index < 0 || index >= queue.length) return;
+    stopVersePlayback();
     activeQueue = queue;
     state.currentIndex = index;
     const track = queue[index];
@@ -357,6 +360,7 @@
       quranReciter.value = String(track.reciter);
       selectSurah(track.surah);
     }
+    updateVerseHighlight();
 
     destroyHls();
     state.hlsFailed = false;
@@ -392,7 +396,10 @@
     media.removeAttribute("src");
     media.load();
 
-    if (track.streamType === "hls" && window.Hls && window.Hls.isSupported()) {
+    if (track.surah && syncAyahs.checked && !track.fullOnly) {
+      verseSession = { track, controller: new AbortController(), url: null };
+      playVerse(startAyah, autoPlay);
+    } else if (track.streamType === "hls" && window.Hls && window.Hls.isSupported()) {
       const hls = new window.Hls({ enableWorker: true });
       state.hls = hls;
       state.activeQualityIndex = -1;
@@ -445,7 +452,7 @@
   }
 
   function updatePlayUI() {
-    const playing = !media.paused && !media.ended;
+    const playing = isPlaybackActive();
     updateSurahButton();
     playPauseBtn.textContent = playing ? "⏸" : "▶";
     stagePlayBtn.textContent = playing ? "⏸ Pause" : "▶ Continue";
@@ -474,7 +481,13 @@
       return;
     }
     initVisualizer();
-    if (state.hlsFailed || media.error) loadTrack(state.currentIndex, true, activeQueue);
+    if (verseSession?.pending) {
+      verseSession.autoPlay = !verseSession.autoPlay;
+      updatePlayUI();
+    } else if (verseSession && (verseSession.failed || media.error || media.ended)) {
+      const retry = verseSession.failed || media.error;
+      loadTrack(state.currentIndex, true, activeQueue, retry ? verseSession.number : 1);
+    } else if (state.hlsFailed || media.error) loadTrack(state.currentIndex, true, activeQueue);
     else if (media.paused || media.ended) playMedia();
     else media.pause();
   }
@@ -482,6 +495,7 @@
   function playNext(fromEnded = false) {
     if (!activeQueue.length) return;
     if (fromEnded && state.repeat === "one") {
+      if (verseSession) return loadTrack(state.currentIndex, true, activeQueue);
       media.currentTime = 0;
       playMedia();
       return;
@@ -727,14 +741,37 @@
     };
     updatePlayUI();
     if (getCurrentTrack()?.surah && media.error.code !== 1) {
+      updateVerseHighlight();
       showToast("تعذّر تشغيل التلاوة. أعد المحاولة أو اختر قارئًا آخر.");
       return;
     }
     if (media.error.code !== 1) showToast(messages[media.error.code] || "Playback failed");
   });
-  media.addEventListener("play", () => { initVisualizer(); updatePlayUI(); renderPlaylist(); });
-  media.addEventListener("pause", () => { updatePlayUI(); renderPlaylist(); });
-  media.addEventListener("ended", () => { updatePlayUI(); playNext(true); });
+  media.addEventListener("play", () => {
+    initVisualizer();
+    updatePlayUI();
+    if (!verseSession) renderPlaylist();
+  });
+  media.addEventListener("pause", () => {
+    updatePlayUI();
+    if (!verseSession) renderPlaylist();
+  });
+  media.addEventListener("playing", () => {
+    if (!verseSession || verseSession.pending || media.currentSrc !== verseSession.url) return;
+    verseSession.started = true;
+    barTitle.textContent = `${verseSession.track.title} · الآية ${verseSession.number}`;
+    updateVerseHighlight(true);
+  });
+  media.addEventListener("ended", () => {
+    if (!media.ended || verseSession?.pending) return;
+    if (verseSession && verseSession.number < verseSession.track.verseCount) {
+      playVerse(verseSession.number + 1, true);
+      return;
+    }
+    updatePlayUI();
+    updateVerseHighlight();
+    playNext(true);
+  });
 
   media.addEventListener("timeupdate", () => {
     if (state.isSeeking) return;
@@ -843,6 +880,108 @@
   let loadingQuran = false;
   let verseRequest = null;
   let displayedSurah = null;
+  let verseSession = null;
+
+  function isPlaybackActive() {
+    return verseSession?.pending ? verseSession.autoPlay : !media.paused && !media.ended;
+  }
+
+  function stopVersePlayback() {
+    if (!verseSession) return;
+    verseSession.controller.abort();
+    if (verseSession.url) URL.revokeObjectURL(verseSession.url);
+    verseSession = null;
+  }
+
+  function updateVerseHighlight(follow = false) {
+    const track = getCurrentTrack();
+    const visible = selectedRecitationIsCurrent();
+    const session = visible ? verseSession : null;
+    let message = "";
+    let number = null;
+    if (session) {
+      if (session.failed || media.error) message = "تعذّر تحميل الآية. اضغط استمع لإعادة المحاولة.";
+      else if (session.pending || !session.started) {
+        message = isPlaybackActive() ? `جارٍ تحميل الآية ${session.number}…` : `الآية ${session.number} · متوقف مؤقتًا`;
+      }
+      else if (!media.ended) {
+        number = session.number;
+        message = `الآية ${number} من ${track.verseCount} · اضغط على أي آية للاستماع إليها`;
+      }
+    } else if (visible && track.fullOnly) {
+      message = "التلاوة الكاملة فقط متاحة لهذه السورة مع هذا القارئ. اختر قارئًا آخر لمزامنة الآيات.";
+    }
+    ayahStatus.hidden = !message;
+    ayahStatus.textContent = message;
+    const last = ayahList.querySelector('[aria-current="true"]');
+    const next = number && displayedSurah === track.surah
+      ? ayahList.querySelector(`[data-ayah="${number}"]`) : null;
+    if (last !== next) {
+      last?.removeAttribute("aria-current");
+      next?.setAttribute("aria-current", "true");
+    }
+    if (!next || !follow || quranView.hidden) return;
+    const box = ayahList.getBoundingClientRect();
+    const line = next.getBoundingClientRect();
+    if (line.top < box.top + 4 || line.bottom > box.bottom - 4) {
+      const offset = line.height >= box.height ? 0 : (box.height - line.height) / 2;
+      ayahList.scrollBy({
+        top: line.top - box.top - offset,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+      });
+    }
+  }
+
+  async function fetchVerse(session, number) {
+    const response = await fetch(`${session.track.src}&ayah=${number}`, {
+      signal: session.controller.signal,
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw new Error("Recitation unavailable");
+    const clip = await response.blob();
+    if (!clip.size) throw new Error("Empty recitation");
+    return clip;
+  }
+
+  async function playVerse(number, autoPlay) {
+    const session = verseSession;
+    const { track } = session;
+    session.number = number;
+    session.started = false;
+    session.pending = true;
+    session.autoPlay = autoPlay;
+    updateVerseHighlight();
+    updatePlayUI();
+    try {
+      // A failed speculative fetch can be retried when the verse is due.
+      const ready = await session.ahead;
+      session.ahead = null;
+      if (session !== verseSession) return;
+      const clip = ready === undefined ? await fetchVerse(session, number) : ready;
+      if (session !== verseSession) return;
+      if (!clip) {
+        // The provider offers some reciters only as a single continuous track.
+        track.fullOnly = true;
+        loadTrack(state.currentIndex, session.autoPlay, activeQueue);
+        return;
+      }
+      if (session.url) URL.revokeObjectURL(session.url);
+      session.url = URL.createObjectURL(clip);
+      session.pending = false;
+      media.src = session.url;
+      if (session.autoPlay) playMedia();
+      else updateVerseHighlight();
+      if (number < track.verseCount) {
+        session.ahead = fetchVerse(session, number + 1).catch(() => undefined);
+      }
+    } catch {
+      if (session !== verseSession) return;
+      session.pending = false;
+      session.failed = true;
+      updateVerseHighlight();
+      updatePlayUI();
+    }
+  }
 
   async function quranData(endpoint, signal) {
     const response = await fetch(`/api/quran/${endpoint}`, { signal });
@@ -961,6 +1100,7 @@
     nextSurahBtn.disabled = number === surahs.length;
     highlightSurah();
     updateSurahButton();
+    updateVerseHighlight();
     if (displayedSurah === number) return;
     displayedSurah = null;
     verseRequest?.abort();
@@ -975,6 +1115,10 @@
       for (const verse of verses) {
         const span = document.createElement("span");
         span.className = "ayah";
+        span.dataset.ayah = verse.ayah;
+        span.tabIndex = 0;
+        span.setAttribute("role", "button");
+        span.title = `استمع إلى الآية ${verse.ayah}`;
         span.textContent = verse.arabic;
         const marker = document.createElement("span");
         marker.className = "ayah-number";
@@ -984,6 +1128,7 @@
       }
       ayahList.replaceChildren(fragment);
       displayedSurah = number;
+      updateVerseHighlight(true);
     } catch (error) {
       if (controller.signal.aborted) return;
       const retry = document.createElement("button");
@@ -1001,12 +1146,11 @@
 
   function updateSurahButton() {
     playSurahBtn.disabled = !surahs.length || !reciters.length;
-    playSurahBtn.textContent = selectedRecitationIsCurrent() && !media.paused && !media.ended
+    playSurahBtn.textContent = selectedRecitationIsCurrent() && isPlaybackActive()
       ? "⏸ إيقاف مؤقت" : "▶ استمع";
   }
 
-  playSurahBtn.addEventListener("click", () => {
-    if (selectedRecitationIsCurrent()) return togglePlay();
+  function startRecitation(startAyah = 1) {
     const reciter = reciters.find(r => r.id === Number(quranReciter.value));
     if (!reciter) return;
     const queue = surahs.map(s => ({
@@ -1018,13 +1162,43 @@
       sourceLabel: "القرآن الكريم",
       src: `/api/quran/stream?surah=${s.number}&reciter=${reciter.id}`,
       surah: s.number,
+      verseCount: s.verses_count,
       reciter: reciter.id,
     }));
-    loadTrack(queue.findIndex(t => t.surah === state.selectedSurah), true, queue);
+    initVisualizer();
+    loadTrack(queue.findIndex(t => t.surah === state.selectedSurah), true, queue, startAyah);
+  }
+
+  playSurahBtn.addEventListener("click", () => {
+    if (selectedRecitationIsCurrent()) togglePlay();
+    else startRecitation();
+  });
+  ayahList.addEventListener("click", (event) => {
+    const verse = event.target.closest("[data-ayah]");
+    if (!verse || !reciters.length || window.getSelection()?.toString()) return;
+    if (selectedRecitationIsCurrent() && getCurrentTrack().fullOnly) {
+      showToast("اختر قارئًا آخر للاستماع إلى آية محددة.");
+      return;
+    }
+    syncAyahs.checked = true;
+    startRecitation(Number(verse.dataset.ayah));
+  });
+  ayahList.addEventListener("keydown", (event) => {
+    if (!event.target.matches("[data-ayah]") || !["Enter", " "].includes(event.key)) return;
+    event.stopPropagation();
+    event.preventDefault();
+    event.target.click();
+  });
+  syncAyahs.addEventListener("change", () => {
+    if (!selectedRecitationIsCurrent() || getCurrentTrack().fullOnly) return;
+    loadTrack(state.currentIndex, isPlaybackActive(), activeQueue);
   });
 
   retryQuranBtn.addEventListener("click", loadQuran);
-  quranReciter.addEventListener("change", updateSurahButton);
+  quranReciter.addEventListener("change", () => {
+    updateSurahButton();
+    updateVerseHighlight(true);
+  });
   quranSearchInput.addEventListener("input", renderSurahList);
   prevSurahBtn.addEventListener("click", () => selectSurah(state.selectedSurah - 1));
   nextSurahBtn.addEventListener("click", () => selectSurah(state.selectedSurah + 1));
@@ -1049,6 +1223,7 @@
       if (view === "search") searchInput.focus();
       if (isQuran) {
         loadQuran();
+        updateVerseHighlight(true);
       } else {
         renderPlaylist();
       }
@@ -1083,6 +1258,7 @@
   speedMenu.querySelectorAll(".menu-option").forEach((b) => {
     b.addEventListener("click", () => {
       const rate = Number(b.dataset.speed);
+      media.defaultPlaybackRate = rate;
       media.playbackRate = rate;
       speedBtnLabel.textContent = `${rate}x`;
       speedMenu.querySelectorAll(".menu-option").forEach((x) => x.classList.remove("active"));
