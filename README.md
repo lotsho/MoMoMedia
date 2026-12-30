@@ -41,6 +41,15 @@ and Ibn Kathir and Ma'arif al-Quran in English. Reading tafsir does not
 interrupt playback. Internet access is required. Reading and playback work
 without personal keys.
 
+**بسّط التفسير بالعربية** requests a short AI explanation of the selected
+tafsir. Only clicking this button sends the verse, reference, source and
+commentary to Google. Review the original text above it for accuracy.
+Google [routes Gemini 3.5 Flash to 3.6 Flash](https://aistudio.google.com/docs/models/gemini-3.5-flash).
+The [free tier](https://aistudio.google.com/docs/pricing#gemini-3.6-flash)
+has quotas and Google may use requests to improve its products. A paid
+project can incur charges. MoMoMedia does not switch projects or retry
+automatically when the quota runs out.
+
 ## API keys and release builds
 
 From PowerShell in the repository root, configure keys for the current Windows

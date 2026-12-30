@@ -3,9 +3,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, VecDeque};
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, StatusCode};
+
+mod gemini;
+pub(crate) use gemini::explain;
 
 const BASE_URL: &str = "https://ummahapi.com/api";
 const MP3_API: &str = "https://api.mp3quran.net/v4";
@@ -92,6 +96,7 @@ fn parse_chapter(number: u16, data: Value) -> Result<Chapter, u16> {
 
 #[derive(Serialize)]
 struct Passage {
+    id: u64,
     reference: String,
     verse: String,
     source: String,
@@ -131,7 +136,9 @@ fn tafsir(query: &str) -> Result<Arc<Passage>, u16> {
         .as_str()
         .filter(|s| !s.trim().is_empty())
         .ok_or(502u16)?;
+    static NEXT_ID: AtomicU64 = AtomicU64::new(1);
     let passage = Arc::new(Passage {
+        id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         reference,
         verse: verse.arabic.clone(),
         source,

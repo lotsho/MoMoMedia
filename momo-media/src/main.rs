@@ -195,7 +195,7 @@ fn handle_request(
     let raw_url = request.url().to_string();
     let (path_only, query) = raw_url.split_once('?').unwrap_or((&raw_url, ""));
 
-    if path_only == "/api/search" || path_only == "/api/favorites" {
+    if matches!(path_only, "/api/search" | "/api/favorites" | "/api/quran/explain") {
         let origin = format!("http://127.0.0.1:{port}");
         let same_origin = request
             .headers()
@@ -205,6 +205,21 @@ fn handle_request(
             405
         } else if !same_origin {
             403
+        } else if path_only == "/api/quran/explain" {
+            let explicit = request.headers().iter().any(|header| {
+                header.field.equiv("X-MoMoMedia-Action") && header.value.as_str() == "explain"
+            });
+            if !explicit {
+                403
+            } else {
+                match quran::explain(query) {
+                    Ok(data) => {
+                        respond_bytes(request, &data, "application/json; charset=utf-8");
+                        return;
+                    }
+                    Err(status) => status,
+                }
+            }
         } else if path_only == "/api/favorites" {
             // A null body requests the current list. Only accept arrays of string IDs for writes.
             let input = request.as_reader().take(4 * 1024 * 1024 + 1);

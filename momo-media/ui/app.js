@@ -1237,7 +1237,35 @@
   const tafsirStatus = document.getElementById("tafsirStatus");
   const tafsirContent = document.getElementById("tafsirContent");
   const retryTafsir = document.getElementById("retryTafsir");
+  const explainTafsir = document.getElementById("explainTafsir");
+  const explanation = document.getElementById("explanation");
   let tafsirRequest;
+
+  async function explainPassage(id, signal) {
+    explainTafsir.disabled = true;
+    explanation.textContent = "جارٍ تبسيط التفسير…";
+    try {
+      const response = await fetch(`/api/quran/explain?passage=${id}`, {
+        method: "POST", headers: { "X-MoMoMedia-Action": "explain" }, signal
+      });
+      if (!response.ok) throw new Error(String(response.status));
+      const data = await response.json();
+      if (signal.aborted) return;
+      explanation.textContent = data.explanation;
+      explanation.scrollIntoView({ block: "nearest" });
+    } catch (error) {
+      if (signal.aborted) return;
+      const messages = {
+        403: "رفض Gemini الطلب. تحقق من المفتاح وصلاحياته.",
+        409: "هناك طلب قيد التنفيذ. انتظر قليلًا ثم حاول مجددًا.",
+        410: "أعد فتح التفسير لتحديث النص.",
+        429: "بلغت حد طلبات Gemini. حاول لاحقًا.",
+        503: "أضف مفتاح Gemini ككلمة مرور في بيانات اعتماد Windows العامة باسم MoMoMedia.Gemini واسم المستخدم Gemini."
+      };
+      explanation.textContent = messages[error.message] || "تعذّر تبسيط التفسير. حاول لاحقًا.";
+      explainTafsir.disabled = false;
+    }
+  }
 
   function showTafsir(ayah) {
     const surah = surahs.find(s => s.number === state.selectedSurah);
@@ -1260,6 +1288,8 @@
       surah: tafsirDialog.dataset.surah, ayah: tafsirAyah.value, source: tafsirSource.value
     });
     tafsirContent.hidden = retryTafsir.hidden = true;
+    explanation.textContent = "";
+    explainTafsir.disabled = false;
     tafsirStatus.textContent = "جارٍ تحميل التفسير…";
     tafsirStatus.parentElement.scrollTop = 0;
     try {
@@ -1270,6 +1300,7 @@
       document.getElementById("tafsirVerse").textContent = passage.verse;
       document.getElementById("tafsirAuthor").textContent = passage.author;
       document.getElementById("tafsirText").textContent = passage.text;
+      explainTafsir.onclick = () => explainPassage(passage.id, signal);
       tafsirStatus.textContent = "";
       tafsirContent.hidden = false;
     } catch (error) {

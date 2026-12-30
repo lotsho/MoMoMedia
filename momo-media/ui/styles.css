@@ -1315,6 +1315,14 @@ body {
   text-align: center; color: #a5f3fc; margin-bottom: 20px;
 }
 #tafsirText { white-space: pre-wrap; margin-top: 8px; font-size: 1.08rem; }
+.tafsir-ai {
+  margin-top: 24px; padding: 16px 18px; border-radius: 12px;
+  background: #1b2541; border-inline-start: 3px solid var(--violet);
+  font-size: .9rem; color: #c5cee5;
+}
+.tafsir-ai h3 { font-size: 1rem; color: #dedfff; }
+#explainTafsir { margin-top: 12px; font-size: .92rem; }
+#explanation:not(:empty) { color: var(--text); font-size: 1.05rem; margin-top: 12px; white-space: pre-wrap; }
 @media (max-width: 1050px) {
   .quran-layout { grid-template-columns: 1fr; height: 690px; grid-template-rows: auto minmax(0, 1fr); }
   .surah-panel { max-height: 220px; }
