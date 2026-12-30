@@ -35,15 +35,15 @@ where timing positions match the text. Switching highlighting off keeps the
 recording playing. Older UmmahAPI recitation favorites use a different ID
 scheme and must be starred again.
 
-Click an Ayah number or **تفسير الآية** to open tafsir. Select the Ayah and
+Click an Ayah number or **تفسير الآية · شرح Gemini** next to **استمع**. Select the Ayah and
 source in the dialog. UmmahAPI supplies Al-Muyassar and Ibn Kathir in Arabic,
 and Ibn Kathir and Ma'arif al-Quran in English. Reading tafsir does not
 interrupt playback. Internet access is required. Reading and playback work
 without personal keys.
 
-**بسّط التفسير بالعربية** requests a short AI explanation of the selected
-tafsir. Only clicking this button sends the verse, reference, source and
-commentary to Google. Review the original text above it for accuracy.
+Click **بسّط التفسير باستخدام Gemini** below the source selector to request
+a short Arabic explanation. Only clicking this button sends the verse, reference,
+source and commentary to Google. Review the original text below it for accuracy.
 Google [routes Gemini 3.5 Flash to 3.6 Flash](https://aistudio.google.com/docs/models/gemini-3.5-flash).
 The [free tier](https://aistudio.google.com/docs/pricing#gemini-3.6-flash)
 has quotas and Google may use requests to improve its products. A paid

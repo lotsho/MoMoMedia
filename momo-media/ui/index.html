@@ -161,7 +161,12 @@
             <select class="quran-reciter" id="quranReciter" aria-label="اختر القارئ" dir="rtl" disabled>
               <option>اختر القارئ</option>
             </select>
-            <button class="quran-nav-btn" id="playSurahBtn" type="button" disabled>▶ استمع</button>
+            <div class="quran-actions">
+              <button class="quran-nav-btn" id="playSurahBtn" type="button" disabled>▶ استمع</button>
+              <button class="quran-nav-btn" id="openTafsir" type="button" dir="rtl" aria-haspopup="dialog" aria-controls="tafsirDialog" disabled>
+                تفسير الآية <span>شرح Gemini</span>
+              </button>
+            </div>
           </div>
           <div class="quran-status" dir="rtl" role="status" hidden>
             <span id="quranMessage"></span>
@@ -184,7 +189,6 @@
                   مزامنة الآيات والكلمات
                 </label>
                 <span class="reader-bismillah" hidden>بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</span>
-                <button class="quran-nav-btn" id="openTafsir" type="button" disabled>تفسير الآية</button>
               </div>
               <div class="surah-title-card">
                 <div class="surah-title-ornament">۞</div>
@@ -359,19 +363,21 @@
         </select>
       </label>
     </div>
+    <div class="tafsir-ai">
+      <button class="quran-nav-btn" id="explainTafsir" type="button" aria-describedby="aiNotice" disabled>بسّط التفسير باستخدام Gemini</button>
+      <p id="aiNotice">يُرسل هذا الطلب الآية والتفسير إلى Google. قد يخطئ الشرح، وقد تُطبّق رسوم على الحسابات المدفوعة.</p>
+    </div>
     <div class="tafsir-scroll">
       <p id="tafsirStatus" role="status"></p>
       <button id="retryTafsir" class="quran-nav-btn" type="button" hidden>إعادة المحاولة</button>
+      <section id="aiResult" aria-labelledby="aiTitle" hidden>
+        <h3 id="aiTitle">شرح مبسّط من Gemini</h3>
+        <p id="explanation" role="status"></p>
+      </section>
       <article id="tafsirContent" hidden>
         <p id="tafsirVerse"></p>
         <p id="tafsirAuthor" dir="auto"></p>
         <p id="tafsirText" dir="auto"></p>
-        <section class="tafsir-ai" aria-labelledby="aiTitle">
-          <h3 id="aiTitle">تبسيط بالذكاء الاصطناعي · Gemini</h3>
-          <p>عند الطلب تُرسل الآية والتفسير إلى Google. قد يُخطئ الشرح، فراجِع النص الأصلي. قد تُطبّق رسوم على الحسابات المدفوعة.</p>
-          <button class="quran-nav-btn" id="explainTafsir" type="button">بسّط التفسير بالعربية</button>
-          <p id="explanation" role="status"></p>
-        </section>
       </article>
     </div>
   </dialog>

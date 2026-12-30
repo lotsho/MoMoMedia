@@ -1287,7 +1287,13 @@ body {
 }
 .quran-nav-btn:hover { border-color: rgba(34,211,238,.4); color: var(--cyan); }
 .ayah-number:hover { outline: 2px solid var(--cyan); }
-#openTafsir { white-space: nowrap; color: var(--cyan); }
+.quran-actions { display: flex; align-items: stretch; gap: 8px; }
+#openTafsir, #explainTafsir {
+  display: flex; align-items: center; gap: 9px; white-space: nowrap; font: 600 .9rem "Segoe UI", sans-serif;
+  border-color: #6865ba; background: #343264; color: #f1efff; border-radius: 10px;
+}
+#openTafsir span { font-size: .78rem; color: #d1cdff; border-inline-start: 1px solid #7977b6; padding-inline-start: 9px; }
+#openTafsir:hover:enabled, #explainTafsir:hover:enabled { background: #48458a; border-color: #afabff; }
 #tafsirDialog {
   margin: auto; width: min(690px, 92vw); max-height: 86vh; color: var(--text);
   background: #121b2b; border: 1px solid #2d465b; border-radius: 18px;
@@ -1316,12 +1322,16 @@ body {
 }
 #tafsirText { white-space: pre-wrap; margin-top: 8px; font-size: 1.08rem; }
 .tafsir-ai {
-  margin-top: 24px; padding: 16px 18px; border-radius: 12px;
+  display: flex; align-items: center; gap: 16px; padding: 12px 24px; background: #19233a;
+  color: #bdc8e2; font-size: .8rem; line-height: 1.65;
+}
+#explainTafsir { padding: 10px 14px; }
+#aiResult {
+  margin-bottom: 22px; padding: 16px 18px; border-radius: 12px;
   background: #1b2541; border-inline-start: 3px solid var(--violet);
   font-size: .9rem; color: #c5cee5;
 }
-.tafsir-ai h3 { font-size: 1rem; color: #dedfff; }
-#explainTafsir { margin-top: 12px; font-size: .92rem; }
+#aiTitle { font-size: 1rem; color: #dedfff; }
 #explanation:not(:empty) { color: var(--text); font-size: 1.05rem; margin-top: 12px; white-space: pre-wrap; }
 @media (max-width: 1050px) {
   .quran-layout { grid-template-columns: 1fr; height: 690px; grid-template-rows: auto minmax(0, 1fr); }

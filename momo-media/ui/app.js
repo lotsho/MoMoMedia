@@ -1238,11 +1238,15 @@
   const tafsirContent = document.getElementById("tafsirContent");
   const retryTafsir = document.getElementById("retryTafsir");
   const explainTafsir = document.getElementById("explainTafsir");
+  const aiResult = document.getElementById("aiResult");
+  const tafsirScroll = tafsirDialog.querySelector(".tafsir-scroll");
   const explanation = document.getElementById("explanation");
   let tafsirRequest;
 
   async function explainPassage(id, signal) {
     explainTafsir.disabled = true;
+    aiResult.hidden = false;
+    tafsirScroll.scrollTop = 0;
     explanation.textContent = "جارٍ تبسيط التفسير…";
     try {
       const response = await fetch(`/api/quran/explain?passage=${id}`, {
@@ -1252,7 +1256,7 @@
       const data = await response.json();
       if (signal.aborted) return;
       explanation.textContent = data.explanation;
-      explanation.scrollIntoView({ block: "nearest" });
+      tafsirScroll.scrollTop = 0;
     } catch (error) {
       if (signal.aborted) return;
       const messages = {
@@ -1263,6 +1267,7 @@
         503: "أضف مفتاح Gemini ككلمة مرور في بيانات اعتماد Windows العامة باسم MoMoMedia.Gemini واسم المستخدم Gemini."
       };
       explanation.textContent = messages[error.message] || "تعذّر تبسيط التفسير. حاول لاحقًا.";
+      tafsirScroll.scrollTop = 0;
       explainTafsir.disabled = false;
     }
   }
@@ -1287,11 +1292,12 @@
     const query = new URLSearchParams({
       surah: tafsirDialog.dataset.surah, ayah: tafsirAyah.value, source: tafsirSource.value
     });
-    tafsirContent.hidden = retryTafsir.hidden = true;
+    tafsirContent.hidden = retryTafsir.hidden = aiResult.hidden = true;
     explanation.textContent = "";
-    explainTafsir.disabled = false;
+    explainTafsir.disabled = true;
+    explainTafsir.onclick = null;
     tafsirStatus.textContent = "جارٍ تحميل التفسير…";
-    tafsirStatus.parentElement.scrollTop = 0;
+    tafsirScroll.scrollTop = 0;
     try {
       const response = await fetch(`/api/quran/tafsir?${query}`, { signal });
       if (!response.ok) throw new Error(String(response.status));
@@ -1301,6 +1307,7 @@
       document.getElementById("tafsirAuthor").textContent = passage.author;
       document.getElementById("tafsirText").textContent = passage.text;
       explainTafsir.onclick = () => explainPassage(passage.id, signal);
+      explainTafsir.disabled = false;
       tafsirStatus.textContent = "";
       tafsirContent.hidden = false;
     } catch (error) {
