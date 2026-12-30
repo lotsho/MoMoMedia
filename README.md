@@ -35,11 +35,49 @@ where timing positions match the text. Switching highlighting off keeps the
 recording playing. Older UmmahAPI recitation favorites use a different ID
 scheme and must be starred again.
 
-Internet access is required. An API key is optional. To use a personal key,
-set the Windows environment variable `UMMAH_API_KEY` before starting the
-player, or add `UMMAH_API_KEY=your_key` to an untracked `.env` in the project
-root when running from source. Restart the app after changing the key.
-The Rust client sends the key only to UmmahAPI.
+Internet access is required. Reading and playback work without personal keys.
+
+## API keys and release builds
+
+From PowerShell in the repository root, configure keys for the current Windows
+account and build both the player and installer in one step.
+
+```powershell
+.\build.ps1 -ConfigureKeys
+```
+
+1. Answer `y` for each key to add or replace. Press Enter to leave a key unchanged.
+2. Enter the key only at the Windows password prompt. [cmdkey](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cmdkey)
+   stores it as a generic credential. Keep the key out of command arguments,
+   source files, build logs and chat.
+3. On subsequent builds, run `.\build.ps1`. Use `.\build.ps1 -KeysOnly` to
+   change keys without rebuilding. Keys survive rebuilds and installs.
+
+| Service | Windows credential address | Username | When needed |
+| --- | --- | --- | --- |
+| Gemini | `MoMoMedia.Gemini` | `Gemini` | Optional AI explanations only |
+| UmmahAPI | `MoMoMedia.Ummah` | `Ummah` | Optional for Quran text and tafsir |
+| MP3Quran | None | — | No key for recitations or timings |
+
+**Installed copies** can use Control Panel → Credential Manager → Windows
+Credentials → Add a generic credential. Use the address and username above
+and put the key in the password field. Edit or remove entries here, including
+after uninstall. If a key was exposed, revoke it with the provider first,
+then save a fresh one. For Gemini use [Google AI Studio](https://aistudio.google.com/apikey).
+Use a project on the free tier without billing to avoid charges.
+
+Rust reads each credential at request time and sends it only to its provider.
+For compatibility, UmmahAPI falls back to `UMMAH_API_KEY` from the environment
+or a local `.env` when its credential is absent. Remove old copies when
+migrating and restart the app. Gemini uses Credential Manager exclusively.
+
+**GitHub and public releases** use `.\build.ps1` without switches or API
+secrets. The prompts configure the builder's Windows account. Neither Cargo
+nor the installer needs the keys. Each user supplies their own credentials.
+Programs running under the same Windows account may access its credentials.
+To share one developer key across installations, keep it on an authenticated,
+rate-limited backend. Injecting a GitHub Actions secret into a desktop binary
+would expose it to anyone with the binary.
 
 ## Building the Windows installer
 

@@ -41,10 +41,8 @@ fn client() -> Result<&'static Client, u16> {
 
 fn fetch_data(endpoint: &str) -> Result<Value, u16> {
     let mut req = client()?.get(format!("{BASE_URL}/{endpoint}"));
-    if let Ok(key) = std::env::var("UMMAH_API_KEY") {
-        if !key.trim().is_empty() {
-            req = req.header("X-API-Key", key.trim());
-        }
+    if let Some(key) = super::keys::ummah() {
+        req = req.header("X-API-Key", key);
     }
     let response = req.send().map_err(|_| 502u16)?;
     match response.status().as_u16() {

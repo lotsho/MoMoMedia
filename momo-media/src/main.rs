@@ -19,6 +19,7 @@ use wry::WebViewBuilder;
 
 #[cfg(test)]
 mod tests;
+mod keys;
 mod quran;
 
 const INDEX_HTML: &[u8] = include_bytes!("../ui/index.html");
