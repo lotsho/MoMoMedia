@@ -52,18 +52,19 @@ automatically when the quota runs out.
 
 ## API keys and release builds
 
-From PowerShell in the repository root, configure keys for the current Windows
-account and build both the player and installer in one step.
+**Double-click `build.cmd`** in the repository root. It prompts for optional
+keys, builds the player and installer, and keeps the window open so you can
+read the result. You can also run it from Command Prompt or PowerShell.
 
 ```powershell
-.\build.ps1 -ConfigureKeys
+.\build.cmd -ConfigureKeys
 ```
 
-1. Answer `y` for each key to add or replace. Press Enter to leave a key unchanged.
+1. Press `Y` for each key to add or replace. Press `N` to skip or keep a saved key.
 2. Enter the key only at the Windows password prompt. [cmdkey](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cmdkey)
    stores it as a generic credential. Keep the key out of command arguments,
    source files, build logs and chat.
-3. On subsequent builds, run `.\build.ps1`. Use `.\build.ps1 -KeysOnly` to
+3. On subsequent builds, run `.\build.cmd -BuildOnly`. Use `.\build.cmd -KeysOnly` to
    change keys without rebuilding. Keys survive rebuilds and installs.
 
 | Service | Windows credential address | Username | When needed |
@@ -84,7 +85,7 @@ For compatibility, UmmahAPI falls back to `UMMAH_API_KEY` from the environment
 or a local `.env` when its credential is absent. Remove old copies when
 migrating and restart the app. Gemini uses Credential Manager exclusively.
 
-**GitHub and public releases** use `.\build.ps1` without switches or API
+**GitHub and public releases** use `.\build.cmd -BuildOnly` without API
 secrets. The prompts configure the builder's Windows account. Neither Cargo
 nor the installer needs the keys. Each user supplies their own credentials.
 Programs running under the same Windows account may access its credentials.
@@ -94,7 +95,8 @@ would expose it to anyone with the binary.
 
 ## Building the Windows installer
 
-Run these commands from the repository root in order. Wait for the player build
+Run `.\build.cmd -BuildOnly` to produce both executables in `target\release`.
+For a manual build, run these commands in order. Wait for the player build
 to succeed before starting the installer build.
 
 ```powershell
