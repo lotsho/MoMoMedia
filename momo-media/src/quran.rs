@@ -1,13 +1,13 @@
 use reqwest::{Url, blocking::Client, header, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::OnceLock;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, StatusCode};
 
-const BASE_URL: &str = "https://ummahapi.com/api/quran";
+const BASE_URL: &str = "https://ummahapi.com/api";
 const MP3_API: &str = "https://api.mp3quran.net/v4";
 
 // tiny_http already dispatches requests on worker threads. Initialize on first use
@@ -67,7 +67,7 @@ fn chapter(number: u16) -> Result<Arc<Chapter>, u16> {
     if let Some(cached) = slot.as_ref() {
         return Ok(Arc::clone(cached));
     }
-    let data = fetch_data(&format!("surah/{number}?script=uthmani"))?;
+    let data = fetch_data(&format!("quran/surah/{number}?script=uthmani"))?;
     let result = Arc::new(parse_chapter(number, data)?);
     *slot = Some(Arc::clone(&result));
     Ok(result)
@@ -88,6 +88,60 @@ fn parse_chapter(number: u16, data: Value) -> Result<Chapter, u16> {
         return Err(502);
     }
     Ok(result)
+}
+
+#[derive(Serialize)]
+struct Passage {
+    reference: String,
+    verse: String,
+    source: String,
+    author: String,
+    text: String,
+}
+
+static PASSAGES: Mutex<VecDeque<Arc<Passage>>> = Mutex::new(VecDeque::new());
+
+fn tafsir(query: &str) -> Result<Arc<Passage>, u16> {
+    let surah = parameter(query, "surah")?;
+    let ayah = parameter(query, "ayah")?;
+    let source = super::query_param(query, "source").ok_or(400u16)?;
+    if !matches!(
+        source.as_str(),
+        "muyassar" | "ibn_kathir_ar" | "ibn_kathir" | "maarif"
+    ) {
+        return Err(400);
+    }
+    let reference = format!("{surah}:{ayah}");
+    if let Some(passage) = PASSAGES
+        .lock()
+        .map_err(|_| 500u16)?
+        .iter()
+        .find(|p| p.reference == reference && p.source == source)
+    {
+        return Ok(Arc::clone(passage));
+    }
+    let chapter = chapter(surah)?;
+    let verse = chapter.verses.get(usize::from(ayah - 1)).ok_or(400u16)?;
+    let data = fetch_data(&format!("tafsir/{source}/surah/{surah}/ayah/{ayah}"))?;
+    let entry = &data["tafsir"];
+    if data["verse_key"] != reference || entry["key"] != source {
+        return Err(502);
+    }
+    let text = entry["text"]
+        .as_str()
+        .filter(|s| !s.trim().is_empty())
+        .ok_or(502u16)?;
+    let passage = Arc::new(Passage {
+        reference,
+        verse: verse.arabic.clone(),
+        source,
+        author: entry["author"].as_str().unwrap_or_default().to_owned(),
+        text: text.to_owned(),
+    });
+    let mut cache = PASSAGES.lock().map_err(|_| 500u16)?;
+    cache.push_front(Arc::clone(&passage));
+    cache.truncate(16);
+    Ok(passage)
 }
 
 // MP3Quran IDs identify a specific performance, not just a reciter.
@@ -277,15 +331,15 @@ fn metadata(path: &str, query: &str) -> Result<Vec<u8>, u16> {
         return serde_json::to_vec(&data.verses).map_err(|_| 500);
     }
     match path {
+        "/api/quran/tafsir" => return serde_json::to_vec(tafsir(query)?.as_ref()).map_err(|_| 500),
         "/api/quran/reciters" => return serde_json::to_vec(catalogue()?).map_err(|_| 500),
         "/api/quran/timings" => return timings(query, false),
         "/api/quran/words" => return timings(query, true),
         "/api/quran/surahs" => (),
         _ => return Err(404),
     }
-    let key = "surahs";
-    let data = fetch_data(key)?;
-    let entries = data[key]
+    let data = fetch_data("quran/surahs")?;
+    let entries = data["surahs"]
         .as_array()
         .filter(|v| !v.is_empty())
         .ok_or(502u16)?;

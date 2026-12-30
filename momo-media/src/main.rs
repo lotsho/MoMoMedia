@@ -241,7 +241,7 @@ fn handle_request(
 
     match path_only {
         "/api/quran/surahs" | "/api/quran/reciters" | "/api/quran/surah" | "/api/quran/stream"
-        | "/api/quran/timings" | "/api/quran/words" => {
+        | "/api/quran/timings" | "/api/quran/words" | "/api/quran/tafsir" => {
             quran::handle(request, path_only, query);
         }
         "/" | "/index.html" => {

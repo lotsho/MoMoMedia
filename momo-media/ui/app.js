@@ -1120,6 +1120,7 @@
     const surah = surahs.find(item => item.number === number);
     if (!surah) return;
     state.selectedSurah = number;
+    openTafsir.disabled = false;
     selectedSurahName.textContent = surah.name_arabic;
     selectedSurahNumber.textContent = `السورة ${number}`;
     const type = surah.revelation_place === "makkah" ? "مكية" : "مدنية";
@@ -1161,6 +1162,7 @@
         }
         const marker = document.createElement("span");
         marker.className = "ayah-number";
+        marker.title = `تفسير الآية ${verse.ayah}`;
         marker.textContent = verse.ayah;
         span.appendChild(marker);
         fragment.append(span, " ");
@@ -1206,7 +1208,9 @@
   playSurahBtn.addEventListener("click", togglePlay);
   ayahList.addEventListener("click", (event) => {
     const verse = event.target.closest("[data-ayah]");
-    if (!verse || !reciters.length || window.getSelection()?.toString()) return;
+    if (!verse || window.getSelection()?.toString()) return;
+    if (event.target.closest(".ayah-number")) return showTafsir(verse.dataset.ayah);
+    if (!reciters.length) return;
     syncAyahs.checked = true;
     const number = Number(verse.dataset.ayah);
     if (selectedRecitationIsCurrent() && verseSession && !media.error) {
@@ -1226,6 +1230,63 @@
     event.preventDefault();
     event.target.click();
   });
+  const openTafsir = document.getElementById("openTafsir");
+  const tafsirDialog = document.getElementById("tafsirDialog");
+  const tafsirAyah = document.getElementById("tafsirAyah");
+  const tafsirSource = document.getElementById("tafsirSource");
+  const tafsirStatus = document.getElementById("tafsirStatus");
+  const tafsirContent = document.getElementById("tafsirContent");
+  const retryTafsir = document.getElementById("retryTafsir");
+  let tafsirRequest;
+
+  function showTafsir(ayah) {
+    const surah = surahs.find(s => s.number === state.selectedSurah);
+    if (!surah) return;
+    // Playback can advance while the reader stays on this passage.
+    tafsirDialog.dataset.surah = surah.number;
+    document.getElementById("tafsirTitle").textContent = `تفسير ${surah.name_arabic}`;
+    tafsirAyah.replaceChildren(...Array.from({ length: surah.verses_count },
+      (_, i) => new Option(i + 1, i + 1)));
+    tafsirAyah.value = ayah;
+    tafsirDialog.showModal();
+    loadTafsir();
+  }
+
+  async function loadTafsir() {
+    tafsirRequest?.abort();
+    tafsirRequest = new AbortController();
+    const { signal } = tafsirRequest;
+    const query = new URLSearchParams({
+      surah: tafsirDialog.dataset.surah, ayah: tafsirAyah.value, source: tafsirSource.value
+    });
+    tafsirContent.hidden = retryTafsir.hidden = true;
+    tafsirStatus.textContent = "جارٍ تحميل التفسير…";
+    tafsirStatus.parentElement.scrollTop = 0;
+    try {
+      const response = await fetch(`/api/quran/tafsir?${query}`, { signal });
+      if (!response.ok) throw new Error(String(response.status));
+      const passage = await response.json();
+      if (signal.aborted) return;
+      document.getElementById("tafsirVerse").textContent = passage.verse;
+      document.getElementById("tafsirAuthor").textContent = passage.author;
+      document.getElementById("tafsirText").textContent = passage.text;
+      tafsirStatus.textContent = "";
+      tafsirContent.hidden = false;
+    } catch (error) {
+      if (signal.aborted) return;
+      tafsirStatus.textContent = error.message === "429" ? "بلغت حد الطلبات. حاول لاحقًا."
+        : ["401", "403"].includes(error.message) ? "تحقق من مفتاح UmmahAPI."
+        : "تعذّر تحميل التفسير. جرّب مصدرًا آخر أو أعد المحاولة.";
+      retryTafsir.hidden = false;
+    }
+  }
+
+  openTafsir.addEventListener("click", () => showTafsir(activeAyah?.dataset.ayah || 1));
+  tafsirAyah.addEventListener("change", loadTafsir);
+  tafsirSource.addEventListener("change", loadTafsir);
+  retryTafsir.addEventListener("click", loadTafsir);
+  tafsirDialog.addEventListener("close", () => tafsirRequest?.abort());
+
   syncAyahs.addEventListener("change", () => {
     updateVerseHighlight(true);
     followPlayback();
@@ -1470,6 +1531,7 @@
 
   // Keyboard shortcuts
   document.addEventListener("keydown", (e) => {
+    if (tafsirDialog.open || e.target === openTafsir) return;
     if (["INPUT", "TEXTAREA", "SELECT"].includes(document.activeElement?.tagName)) return;
     if (e.code === "Space") { e.preventDefault(); togglePlay(); }
     else if (e.key === "ArrowRight") media.currentTime = Math.min(media.duration || 0, media.currentTime + 5);

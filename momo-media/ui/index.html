@@ -184,6 +184,7 @@
                   مزامنة الآيات والكلمات
                 </label>
                 <span class="reader-bismillah" hidden>بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيمِ</span>
+                <button class="quran-nav-btn" id="openTafsir" type="button" disabled>تفسير الآية</button>
               </div>
               <div class="surah-title-card">
                 <div class="surah-title-ornament">۞</div>
@@ -341,6 +342,33 @@
       </div>
     </footer>
   </div>
+
+  <dialog id="tafsirDialog" dir="rtl" lang="ar" aria-labelledby="tafsirTitle">
+    <header>
+      <h2 id="tafsirTitle"></h2>
+      <form method="dialog"><button class="quran-nav-btn" autofocus>إغلاق</button></form>
+    </header>
+    <div class="tafsir-controls">
+      <label>الآية <select id="tafsirAyah"></select></label>
+      <label>المصدر
+        <select id="tafsirSource">
+          <option value="muyassar">التفسير الميسر</option>
+          <option value="ibn_kathir_ar">تفسير ابن كثير</option>
+          <option value="ibn_kathir">ابن كثير · English</option>
+          <option value="maarif">معارف القرآن · English</option>
+        </select>
+      </label>
+    </div>
+    <div class="tafsir-scroll">
+      <p id="tafsirStatus" role="status"></p>
+      <button id="retryTafsir" class="quran-nav-btn" type="button" hidden>إعادة المحاولة</button>
+      <article id="tafsirContent" hidden>
+        <p id="tafsirVerse"></p>
+        <p id="tafsirAuthor" dir="auto"></p>
+        <p id="tafsirText" dir="auto"></p>
+      </article>
+    </div>
+  </dialog>
 
   <!-- Toast -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>

@@ -35,7 +35,11 @@ where timing positions match the text. Switching highlighting off keeps the
 recording playing. Older UmmahAPI recitation favorites use a different ID
 scheme and must be starred again.
 
-Internet access is required. Reading and playback work without personal keys.
+Click an Ayah number or **تفسير الآية** to open tafsir. Select the Ayah and
+source in the dialog. UmmahAPI supplies Al-Muyassar and Ibn Kathir in Arabic,
+and Ibn Kathir and Ma'arif al-Quran in English. Reading tafsir does not
+interrupt playback. Internet access is required. Reading and playback work
+without personal keys.
 
 ## API keys and release builds
 
