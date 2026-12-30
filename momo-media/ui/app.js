@@ -1264,7 +1264,7 @@
         409: "هناك طلب قيد التنفيذ. انتظر قليلًا ثم حاول مجددًا.",
         410: "أعد فتح التفسير لتحديث النص.",
         429: "بلغت حد طلبات Gemini. حاول لاحقًا.",
-        503: "أضف مفتاح Gemini ككلمة مرور في بيانات اعتماد Windows العامة باسم MoMoMedia.Gemini واسم المستخدم Gemini."
+        503: "هذه النسخة لا تتضمن مفتاح Gemini. شغّل ‎build.cmd -Private‎ وأدخل المفتاح، ثم افتح النسخة الخاصة من ‎target\\private\\release‎."
       };
       explanation.textContent = messages[error.message] || "تعذّر تبسيط التفسير. حاول لاحقًا.";
       tafsirScroll.scrollTop = 0;

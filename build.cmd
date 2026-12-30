@@ -6,27 +6,35 @@ pushd "%~dp0" || goto :noDirectory
 echo MoMoMedia - Windows release
 if not "%~2"=="" goto :usage
 if /i "%~1"=="-BuildOnly" goto :build
-if /i "%~1"=="-KeysOnly" goto :configure
+if /i "%~1"=="-Private" goto :private
+if /i "%~1"=="-KeysOnly" goto :keysOnly
 if /i "%~1"=="-ConfigureKeys" goto :configure
 if not defined interactive goto :usage
 
 :configure
 echo Quran text, tafsir and audio work without keys. Gemini is only for AI explanations.
-echo Press N to skip or keep a saved key.
-call :credential Gemini
+echo Private builds contain an extractable Gemini key. Never share them.
+"%SystemRoot%\System32\choice.exe" /C YN /M "Build a PRIVATE player and installer with Gemini"
+if errorlevel 3 goto :failed
+if errorlevel 2 goto :build
+if not errorlevel 1 goto :failed
+
+:private
+set "CARGO_TARGET_DIR=%CD%\target\private"
+echo PRIVATE BUILD - The player and installer will contain your Gemini key.
+echo [1/2] Building private MoMoMedia.exe
+"%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -File "%~dp0build.ps1" -PrivatePlayer
 if errorlevel 1 goto :failed
-if defined interactive goto :build
-echo Optional UmmahAPI key for higher request limits only.
-call :credential Ummah
-if errorlevel 1 goto :failed
-if /i "%~1"=="-KeysOnly" goto :done
+goto :installer
 
 :build
 set "CARGO_TARGET_DIR=%CD%\target"
-set "MOMO_MEDIA_EXE=%CARGO_TARGET_DIR%\release\MoMoMedia.exe"
 echo [1/2] Building MoMoMedia.exe
 cargo build --locked --release -p momo-media
 if errorlevel 1 goto :failed
+
+:installer
+set "MOMO_MEDIA_EXE=%CARGO_TARGET_DIR%\release\MoMoMedia.exe"
 echo [2/2] Building MoMoMedia-Setup.exe
 cargo build --locked --release -p momo-installer
 if errorlevel 1 goto :failed
@@ -38,18 +46,13 @@ popd
 if defined interactive pause
 exit /b 0
 
-:credential
-"%SystemRoot%\System32\choice.exe" /C YN /M "Add or replace your %~1 API key"
-if errorlevel 3 exit /b 1
-if errorlevel 2 exit /b 0
-if not errorlevel 1 exit /b 1
-echo Enter the API key at the Windows password prompt.
-rem Windows prompts directly so the key never enters a batch variable or argument.
-"%SystemRoot%\System32\cmdkey.exe" /generic:MoMoMedia.%~1 /user:%~1 /pass
-exit /b %errorlevel%
+:keysOnly
+echo Changing an embedded key requires rebuilding. Run build.cmd -Private.
+popd
+exit /b 2
 
 :usage
-echo Usage: build.cmd [-ConfigureKeys ^| -BuildOnly ^| -KeysOnly]
+echo Usage: build.cmd [-Private ^| -BuildOnly ^| -ConfigureKeys]
 popd
 exit /b 2
 

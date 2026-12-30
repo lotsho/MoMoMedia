@@ -44,5 +44,16 @@ pub fn ummah() -> Option<HeaderValue> {
 }
 
 pub fn gemini() -> Option<HeaderValue> {
-    credential("MoMoMedia.Gemini").and_then(sensitive)
+    #[cfg(feature = "private-gemini")]
+    {
+        let key = include_str!(env!(
+            "MOMO_GEMINI_FILE",
+            "Use build.cmd -Private to supply the key"
+        ));
+        sensitive(key.to_owned())
+    }
+    #[cfg(not(feature = "private-gemini"))]
+    {
+        None
+    }
 }

@@ -52,51 +52,45 @@ automatically when the quota runs out.
 
 ## API keys and release builds
 
-**Double-click `build.cmd`** in the repository root. It asks about Gemini for
-AI explanations, builds the player and installer, and keeps the window open.
-Press `N` to build without entering any keys. Quran text and tafsir use
-[UmmahAPI's public URLs](https://ummahapi.com/api/docs). Audio and timings
-use [MP3Quran V4](https://docs.mp3quran.net/conventions). Neither service requires a key.
+Double-click `build.cmd` and choose **Y** for a private build with Gemini
+or **N** for a public build. You can also run these commands in the project folder.
 
-To also configure the optional UmmahAPI key for higher request limits,
-run this from Command Prompt or PowerShell.
+| Command | Output folder | Gemini |
+| --- | --- | --- |
+| `.\build.cmd -Private` | `target\private\release` | Embeds the key in the player and installer |
+| `.\build.cmd -BuildOnly` | `target\release` | No Gemini key, suitable for public distribution |
 
-```powershell
-.\build.cmd -ConfigureKeys
-```
+### Private build with Gemini
 
-1. Press `Y` for each key to add or replace. Press `N` to skip or keep a saved key.
-2. Enter the key only at the Windows password prompt. [cmdkey](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cmdkey)
-   stores it as a generic credential. Keep the key out of command arguments,
-   source files, build logs and chat.
-3. On subsequent builds, run `.\build.cmd -BuildOnly`. Use `.\build.cmd -KeysOnly` to
-   change keys without rebuilding. Keys survive rebuilds and installs.
+1. Obtain a fresh key in [Google AI Studio](https://aistudio.google.com/apikey).
+   Revoke any key previously shared in chat or source control. Choose a free-tier
+   project without billing to avoid charges.
+2. Run `.\build.cmd -Private`. Paste only the raw key at the masked prompt and
+   press Enter. Keep the key out of command arguments, source files and logs.
+3. Open `target\private\release\MoMoMedia.exe` or install
+   `target\private\release\MoMoMedia-Setup.exe`. A previously opened or
+   installed player needs to be replaced with the private build.
+4. In **القرآن الكريم**, choose **تفسير الآية · شرح Gemini**, select the Ayah
+   and source, then click **بسّط التفسير باستخدام Gemini**.
 
-| Service | Windows credential address | Username | When needed |
-| --- | --- | --- | --- |
-| Gemini | `MoMoMedia.Gemini` | `Gemini` | Optional AI explanations only |
-| UmmahAPI | `MoMoMedia.Ummah` | `Ummah` | Optional for Quran text and tafsir |
-| MP3Quran | None | — | No key for recitations or timings |
+**Anyone with a copy can extract the key.** Keep the entire `target\private`
+folder, installer, installed player and uninstaller private. Setup copies itself
+as the uninstaller. Never attach these files to a GitHub release or upload them
+as CI artifacts. For public releases, publish only the two executables from
+`target\release` produced by `-BuildOnly`.
 
-**Installed copies** can use Control Panel → Credential Manager → Windows
-Credentials → Add a generic credential. Use the address and username above
-and put the key in the password field. Edit or remove entries here, including
-after uninstall. If a key was exposed, revoke it with the provider first,
-then save a fresh one. For Gemini use [Google AI Studio](https://aistudio.google.com/apikey).
-Use a project on the free tier without billing to avoid charges.
+The build helper writes the key to a temporary file during compilation and
+deletes it on exit through a cleanup block. Rust includes the key only in the
+private build. No Windows Credential Manager entry is used for Gemini.
+To rotate the key, revoke it and run `-Private` again. The old `-KeysOnly`
+option cannot update an embedded key. `-ConfigureKeys` opens the build choice.
 
-Rust reads each credential at request time and sends it only to its provider.
-For compatibility, UmmahAPI falls back to `UMMAH_API_KEY` from the environment
-or a local `.env` when its credential is absent. Remove old copies when
-migrating and restart the app. Gemini uses Credential Manager exclusively.
+### Quran services
 
-**GitHub and public releases** use `.\build.cmd -BuildOnly` without API
-secrets. The prompts configure the builder's Windows account. Neither Cargo
-nor the installer needs the keys. Each user supplies their own credentials.
-Programs running under the same Windows account may access its credentials.
-To share one developer key across installations, keep it on an authenticated,
-rate-limited backend. Injecting a GitHub Actions secret into a desktop binary
-would expose it to anyone with the binary.
+Quran text and tafsir use [UmmahAPI's public URLs](https://ummahapi.com/api/docs).
+Audio and timings use [MP3Quran V4](https://docs.mp3quran.net/conventions).
+Neither service requires a key. Existing optional `MoMoMedia.Ummah` credentials,
+`UMMAH_API_KEY` and local `.env` settings still work for UmmahAPI.
 
 ## Building the Windows installer
 
