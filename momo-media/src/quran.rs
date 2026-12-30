@@ -209,15 +209,28 @@ fn catalogue() -> Result<&'static [Recitation], u16> {
     Ok(LIST.get_or_init(|| list))
 }
 
-fn performance(query: &str) -> Result<(u32, u16), u16> {
+fn performance(query: &str) -> Result<(&'static Recitation, u16), u16> {
     let id = super::query_param(query, "reciter")
         .and_then(|v| v.parse::<u32>().ok())
         .ok_or(400u16)?;
     let surah = parameter(query, "surah")?;
-    if surah > 114 || !catalogue()?.iter().any(|r| r.id == id) {
+    if surah > 114 {
         return Err(400);
     }
-    Ok((id, surah))
+    let recitation = catalogue()?.iter().find(|r| r.id == id).ok_or(400u16)?;
+    // The numeric recording endpoint returns 301. Use the catalogue's canonical
+    // reciter/variant path without enabling redirects on the shared client.
+    let (reciter, variant) = recitation.code.split_once('/').ok_or(502u16)?;
+    for part in [reciter, variant] {
+        if part.is_empty()
+            || !part
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+        {
+            return Err(502);
+        }
+    }
+    Ok((recitation, surah))
 }
 
 fn audio_host_allowed(url: &Url) -> bool {
@@ -236,11 +249,12 @@ fn audio_host_allowed(url: &Url) -> bool {
 type Recordings = HashMap<(u32, u16), Url>;
 fn recording_url(query: &str) -> Result<Url, u16> {
     static URLS: LazyLock<Mutex<Recordings>> = LazyLock::new(|| Mutex::new(HashMap::new()));
-    let key @ (id, surah) = performance(query)?;
+    let (recitation, surah) = performance(query)?;
+    let key = (recitation.id, surah);
     if let Some(url) = URLS.lock().map_err(|_| 500u16)?.get(&key).cloned() {
         return Ok(url);
     }
-    let file = mp3_data(&format!("recitations/{id}/surahs/{surah}"))?;
+    let file = mp3_data(&format!("recitations/{}/surahs/{surah}", recitation.code))?;
     if file["surah"] != surah {
         return Err(502);
     }
@@ -254,9 +268,12 @@ fn recording_url(query: &str) -> Result<Url, u16> {
 }
 
 fn timings(query: &str, words: bool) -> Result<Vec<u8>, u16> {
-    let (id, surah) = performance(query)?;
+    let (recitation, surah) = performance(query)?;
     let kind = if words { "word" } else { "ayah" };
-    let data = mp3_data(&format!("recitations/{id}/surahs/{surah}/{kind}-timings"))?;
+    let data = mp3_data(&format!(
+        "recitations/{}/surahs/{surah}/{kind}-timings",
+        recitation.code
+    ))?;
     if data["surah"] != surah {
         return Err(502);
     }
