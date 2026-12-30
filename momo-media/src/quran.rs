@@ -2,11 +2,13 @@ use reqwest::{Url, blocking::Client, header, redirect::Policy};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, StatusCode};
 
 const BASE_URL: &str = "https://ummahapi.com/api/quran";
+const MP3_API: &str = "https://api.mp3quran.net/v4";
 
 // tiny_http already dispatches requests on worker threads. Initialize on first use
 // so a TLS configuration error cannot prevent local playback.
@@ -26,18 +28,8 @@ struct Verse {
 }
 
 #[derive(Deserialize)]
-struct Recording {
-    reciter_id: u16,
-    surah_audio: Option<String>,
-}
-
-#[derive(Deserialize)]
 struct Chapter {
     verses: Vec<Verse>,
-    #[serde(default)]
-    audio: Vec<Recording>,
-    #[serde(skip)]
-    ayah_audio: Mutex<HashMap<u16, Vec<Url>>>,
 }
 
 // Share chapter metadata between reading, playing and seeking. Never cache MP3 bytes.
@@ -100,81 +92,120 @@ fn parse_chapter(number: u16, data: Value) -> Result<Chapter, u16> {
     Ok(result)
 }
 
+// MP3Quran IDs identify a specific performance, not just a reciter.
+#[derive(Serialize)]
+struct Recitation {
+    id: u32,
+    name: String,
+    style: String,
+    code: String,
+}
+
+fn mp3_data(endpoint: &str) -> Result<Value, u16> {
+    let response = client()?
+        .get(format!("{MP3_API}/{endpoint}"))
+        .send()
+        .map_err(|_| 502u16)?;
+    match response.status().as_u16() {
+        200 => (),
+        status @ (404 | 429) => return Err(status),
+        _ => return Err(502),
+    }
+    let mut json: Value = response.json().map_err(|_| 502u16)?;
+    Ok(json["data"].take())
+}
+
+fn catalogue() -> Result<&'static [Recitation], u16> {
+    static LIST: OnceLock<Vec<Recitation>> = OnceLock::new();
+    if let Some(list) = LIST.get() {
+        return Ok(list);
+    }
+    let data = mp3_data("recitations?locale=ar&all=true")?;
+    let mut list: Vec<_> = data
+        .as_array()
+        .ok_or(502u16)?
+        .iter()
+        .filter_map(|r| {
+            if r["coverage"]["complete"] != true
+                || r["has_ayah_timings"] != true
+                || !r["riwayahs"]
+                    .as_array()?
+                    .iter()
+                    .any(|v| v["code"] == "hafs_an_asim")
+            {
+                return None;
+            }
+            Some(Recitation {
+                id: u32::try_from(r["id"].as_u64()?).ok()?,
+                name: r["reciter"]["name"].as_str()?.to_owned(),
+                style: r["style"].as_str().unwrap_or_default().to_owned(),
+                code: r["code"].as_str()?.to_owned(),
+            })
+        })
+        .collect();
+    if list.is_empty() {
+        return Err(502);
+    }
+    list.sort_by_key(|r| r.code != "mishary-alafasy/r1");
+    Ok(LIST.get_or_init(|| list))
+}
+
+fn performance(query: &str) -> Result<(u32, u16), u16> {
+    let id = super::query_param(query, "reciter")
+        .and_then(|v| v.parse::<u32>().ok())
+        .ok_or(400u16)?;
+    let surah = parameter(query, "surah")?;
+    if surah > 114 || !catalogue()?.iter().any(|r| r.id == id) {
+        return Err(400);
+    }
+    Ok((id, surah))
+}
+
 fn audio_host_allowed(url: &Url) -> bool {
+    let host = url.host_str().unwrap_or_default();
+    let server = host
+        .strip_prefix("server")
+        .and_then(|s| s.strip_suffix(".mp3quran.net"));
     url.scheme() == "https"
         && url.username().is_empty()
         && url.password().is_none()
         && url.port().is_none()
-        && matches!(
-            url.host_str(),
-            Some(
-                "download.quranicaudio.com"
-                    | "server8.mp3quran.net"
-                    | "cdn.mp3quran.net"
-                    | "everyayah.com"
-                    | "www.everyayah.com"
-            )
-        )
+        && (host == "cdn.mp3quran.net"
+            || server.is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())))
 }
 
-// An incomplete or mismatched list must never put the wrong recitation under a verse.
-fn verse_urls(data: &Value, surah: u16, reciter: u16, count: usize) -> Result<Vec<Url>, u16> {
-    if data["surah"]["number"] != surah || data["reciter"]["id"] != reciter {
+type Recordings = HashMap<(u32, u16), Url>;
+fn recording_url(query: &str) -> Result<Url, u16> {
+    static URLS: LazyLock<Mutex<Recordings>> = LazyLock::new(|| Mutex::new(HashMap::new()));
+    let key @ (id, surah) = performance(query)?;
+    if let Some(url) = URLS.lock().map_err(|_| 500u16)?.get(&key).cloned() {
+        return Ok(url);
+    }
+    let file = mp3_data(&format!("recitations/{id}/surahs/{surah}"))?;
+    if file["surah"] != surah {
         return Err(502);
     }
-    let entries = &data["ayah_by_ayah"];
-    if entries.is_null() {
-        return Ok(Vec::new());
+    let src = file["files"]["original"]["url"].as_str().ok_or(502u16)?;
+    let url = Url::parse(src).map_err(|_| 502u16)?;
+    if !audio_host_allowed(&url) {
+        return Err(502);
     }
-    let entries = entries.as_array().ok_or(502u16)?;
-    if entries.len() != count {
-        return Ok(Vec::new());
-    }
-    let mut urls = Vec::with_capacity(count);
-    for (index, entry) in entries.iter().enumerate() {
-        let ayah = index + 1;
-        if entry["ayah"] != ayah || entry["verse_key"] != format!("{surah}:{ayah}") {
-            return Err(502);
-        }
-        let Some(src) = entry["audio_url"].as_str() else {
-            return Ok(Vec::new());
-        };
-        let url = Url::parse(src).map_err(|_| 502u16)?;
-        if !audio_host_allowed(&url) {
-            return Err(502);
-        }
-        urls.push(url);
-    }
-    Ok(urls)
+    URLS.lock().map_err(|_| 500u16)?.insert(key, url.clone());
+    Ok(url)
 }
 
-fn recording_url(
-    chapter: &Chapter,
-    surah: u16,
-    reciter: u16,
-    ayah: Option<u16>,
-) -> Result<Url, u16> {
-    let recording = chapter
-        .audio
-        .iter()
-        .find(|entry| entry.reciter_id == reciter)
-        .ok_or(404u16)?;
-    let Some(ayah) = ayah else {
-        let src = recording.surah_audio.as_deref().ok_or(404u16)?;
-        return Url::parse(src).map_err(|_| 502u16);
-    };
-    let index = usize::from(ayah.checked_sub(1).ok_or(400u16)?);
-    if index >= chapter.verses.len() {
-        return Err(400);
+fn timings(query: &str, words: bool) -> Result<Vec<u8>, u16> {
+    let (id, surah) = performance(query)?;
+    let kind = if words { "word" } else { "ayah" };
+    let data = mp3_data(&format!("recitations/{id}/surahs/{surah}/{kind}-timings"))?;
+    if data["surah"] != surah {
+        return Err(502);
     }
-    // Fetch one list per Surah/reciter, including a cached empty list for
-    // reciters who only provide a single full-Surah recording.
-    let mut cache = chapter.ayah_audio.lock().map_err(|_| 500u16)?;
-    if let std::collections::hash_map::Entry::Vacant(entry) = cache.entry(reciter) {
-        let data = fetch_data(&format!("audio/{surah}?reciter={reciter}"))?;
-        entry.insert(verse_urls(&data, surah, reciter, chapter.verses.len())?);
+    let values = &data[if words { "words" } else { "ayahs" }];
+    if !values.is_array() {
+        return Err(502);
     }
-    cache[&reciter].get(index).cloned().ok_or(404)
+    serde_json::to_vec(values).map_err(|_| 500)
 }
 
 fn audio_response(
@@ -247,11 +278,14 @@ fn metadata(path: &str, query: &str) -> Result<Vec<u8>, u16> {
         let data = chapter(parameter(query, "surah")?)?;
         return serde_json::to_vec(&data.verses).map_err(|_| 500);
     }
-    let key = match path {
-        "/api/quran/surahs" => "surahs",
-        "/api/quran/reciters" => "reciters",
+    match path {
+        "/api/quran/reciters" => return serde_json::to_vec(catalogue()?).map_err(|_| 500),
+        "/api/quran/timings" => return timings(query, false),
+        "/api/quran/words" => return timings(query, true),
+        "/api/quran/surahs" => (),
         _ => return Err(404),
-    };
+    }
+    let key = "surahs";
     let data = fetch_data(key)?;
     let entries = data[key]
         .as_array()
@@ -262,15 +296,7 @@ fn metadata(path: &str, query: &str) -> Result<Vec<u8>, u16> {
 
 pub fn handle(request: Request, path: &str, query: &str) {
     let error = if path == "/api/quran/stream" {
-        let result = parameter(query, "reciter").and_then(|reciter| {
-            let surah = parameter(query, "surah")?;
-            let ayah = super::query_param(query, "ayah")
-                .map(|value| value.parse::<u16>().map_err(|_| 400u16))
-                .transpose()?;
-            let data = chapter(surah)?;
-            let url = recording_url(&data, surah, reciter, ayah)?;
-            audio_response(&request, url)
-        });
+        let result = recording_url(query).and_then(|url| audio_response(&request, url));
         match result {
             Ok(response) => {
                 let _ = request.respond(response);
@@ -296,15 +322,13 @@ mod tests {
     use serde_json::json;
 
     #[test]
-    fn chapter_uses_ummahapi_verses_and_recordings() {
+    fn chapter_uses_ummahapi_verses() {
         let data = json!({
             "surah": {"number": 1, "verses_count": 1},
-            "verses": [{"ayah": 1, "arabic": "نص تجريبي"}],
-            "audio": [{"reciter_id": 13, "surah_audio": "https://server8.mp3quran.net/sample.mp3"}]
+            "verses": [{"ayah": 1, "arabic": "نص تجريبي"}]
         });
         let chapter = parse_chapter(1, data.clone()).unwrap();
         assert_eq!(chapter.verses[0].ayah, 1);
-        assert_eq!(chapter.audio[0].reciter_id, 13);
         assert!(parse_chapter(2, data.clone()).is_err());
         let mut incomplete = data;
         incomplete["surah"]["verses_count"] = json!(2);
@@ -312,26 +336,9 @@ mod tests {
     }
 
     #[test]
-    fn verse_audio_is_bound_to_the_exact_surah_reciter_and_ayah() {
-        let mut data = json!({
-            "surah": {"number": 2}, "reciter": {"id": 1},
-            "ayah_by_ayah": [
-                {"ayah": 1, "verse_key": "2:1", "audio_url": "https://everyayah.com/data/sample.mp3"}
-            ]
-        });
-        assert_eq!(verse_urls(&data, 2, 1, 1).unwrap().len(), 1);
-        assert!(verse_urls(&data, 2, 1, 2).unwrap().is_empty());
-        assert!(verse_urls(&data, 2, 3, 1).is_err());
-        data["ayah_by_ayah"][0]["verse_key"] = json!("2:2");
-        assert!(verse_urls(&data, 2, 1, 1).is_err());
-        data["ayah_by_ayah"] = Value::Null;
-        assert!(verse_urls(&data, 2, 1, 1).unwrap().is_empty());
-    }
-
-    #[test]
     fn recitation_redirects_require_an_approved_https_host() {
         for host in [
-            "download.quranicaudio.com",
+            "server13.mp3quran.net",
             "server8.mp3quran.net",
             "cdn.mp3quran.net",
         ] {
@@ -342,6 +349,7 @@ mod tests {
         for url in [
             "http://server8.mp3quran.net/",
             "https://cdn.mp3quran.net.example.org/",
+            "https://serverbad.mp3quran.net/",
         ] {
             assert!(!audio_host_allowed(&Url::parse(url).unwrap()));
         }

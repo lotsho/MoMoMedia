@@ -27,12 +27,13 @@ starting audio. In the Quran view, **استمع**, the main Play button, and Spa
 play or pause the displayed Surah with the selected reciter. Recitations use a separate
 queue, so automatic playback stays in the Quran.
 
-**مزامنة الآيات** highlights the current Ayah and scrolls the reader as the
-recitation advances. Click an Ayah to start there. In this mode the seek bar
-shows time within the current Ayah. The player preloads one verse ahead.
-Turning sync off restarts the Surah as a continuous recording with full-length
-seeking. When the selected reciter has no verse recordings for a Surah, the
-player uses the continuous recording and displays a notice.
+[MP3Quran](https://docs.mp3quran.net/) provides continuous recordings and
+timestamps from the same performance. The menu lists complete Hafs recitations
+with Ayah timings. Click an Ayah to seek within the full recording.
+**مزامنة الآيات والكلمات** follows the audio and highlights individual words
+where timing positions match the text. Switching highlighting off keeps the
+recording playing. Older UmmahAPI recitation favorites use a different ID
+scheme and must be starred again.
 
 Internet access is required. An API key is optional. To use a personal key,
 set the Windows environment variable `UMMAH_API_KEY` before starting the
