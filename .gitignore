@@ -6,3 +6,9 @@
 .env
 .env.*
 !.env.example
+/android/.gradle/
+/android/build/
+/android/local.properties
+*.jks
+*.keystore
+*.apk
