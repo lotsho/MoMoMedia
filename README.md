@@ -52,9 +52,14 @@ automatically when the quota runs out.
 
 ## API keys and release builds
 
-**Double-click `build.cmd`** in the repository root. It prompts for optional
-keys, builds the player and installer, and keeps the window open so you can
-read the result. You can also run it from Command Prompt or PowerShell.
+**Double-click `build.cmd`** in the repository root. It asks about Gemini for
+AI explanations, builds the player and installer, and keeps the window open.
+Press `N` to build without entering any keys. Quran text and tafsir use
+[UmmahAPI's public URLs](https://ummahapi.com/api/docs). Audio and timings
+use [MP3Quran V4](https://docs.mp3quran.net/conventions). Neither service requires a key.
+
+To also configure the optional UmmahAPI key for higher request limits,
+run this from Command Prompt or PowerShell.
 
 ```powershell
 .\build.cmd -ConfigureKeys

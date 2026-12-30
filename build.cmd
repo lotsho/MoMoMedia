@@ -11,9 +11,12 @@ if /i "%~1"=="-ConfigureKeys" goto :configure
 if not defined interactive goto :usage
 
 :configure
-echo Press N to keep an existing key or skip a provider.
+echo Quran text, tafsir and audio work without keys. Gemini is only for AI explanations.
+echo Press N to skip or keep a saved key.
 call :credential Gemini
 if errorlevel 1 goto :failed
+if defined interactive goto :build
+echo Optional UmmahAPI key for higher request limits only.
 call :credential Ummah
 if errorlevel 1 goto :failed
 if /i "%~1"=="-KeysOnly" goto :done
